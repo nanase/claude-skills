@@ -20,20 +20,56 @@
     - 斜体は `_観点_ | _重大度_`、太字は `**観点** | **重大度** | **工数**` である。太字の形では `<summary>` の強調も `<em>` から `<strong>` に変わる
     - 畳み形式の Nitpick も、観点の行だけ太字になることがある
   - 件数の書き方も 2 形式ある。`(N)` と、`Nitpick comments: N`・`パス: N` である
-  - `pr_findings.py` はどの形も読む
-    - 形式を取りこぼすと、指摘が残っていても未対応 0 件と数える
-    - 形式は予告なく変わり、変わった直後のレビューから旧形式の読み取りでは 0 件になる
-    - 見たことのない形式に出会ったら `scripts/pr_findings_test.py` に検体を足し、`python3 scripts/pr_findings_test.py` で全形式が通ることを確かめる
+  - アイコンの書き方も 2 形式ある。絵文字（`🧹 Nitpick comments`）と `<picture>` タグである
+    - `<picture>` の形は見出しに絵文字が無く、観点の行は `**<picture>…</picture> Trivial** · **観点** · **工数**` になる
+    - 区切りは `|` から `·` に変わる
+    - 重大度は、絵文字付きで 2 番目の項目から、語だけで先頭の項目に変わる
+  - 差分の外の指摘が、`## Follow-up Comments`（件数なし）の下に出る形もある
+    - 項目ごとの `<summary>` に `outside-diff` のバッジ画像が付き、項目の先頭行は `` `行`: **重大度** · **観点** · **工数** `` である
+    - ファイルと行は、項目の中の修正指示の欄（`<!-- ai-agent-prompt:start -->` 〜 `end`）の「Review comment at @パス at line N:」か「Review comment at @パス around lines A - B:」に書かれる
+    - この文は幅に合わせて折り返される。パスと行番号が別の行に分かれることがある
+  - 表示の書式は予告なく、短い間に何度も変わる。見出しで節を探す読み方は、変わるたびに取りこぼし、指摘が残っていても未対応 0 件と数えた
+  - そのため `pr_findings.py` は、見出しではなく、指摘ごとの印 `<!-- cr-comment:v1:HASH -->` を数える
+    - 印は本文のどこにあっても 1 件の指摘である。節の見出しは、Outside diff・Nitpick・Follow-up の分類を付けるためだけに使う
+    - 「Additional comments」の `LGTM!` の項目にも印が付く。これは指摘ではないので数えない
+  - 読めないときは、0 件と言わずに終了 4 で止まる
+    - レビュー本文ごとに、拾えた印の数を別の数と突き合わせる。合わなければ「読めない指摘がある」と出す
+    - 突き合わせに使える数は、修正指示の欄の数・見出しの `(N)` の件数・印が 0 件なのに指摘の構造があること、の 3 つである
+    - 見出しの `(N)` は、Outside diff・Nitpick・Additional comments の 3 つで突き合わせる
+      - Additional comments には、`Unverified finding` の付いた指摘のように、印も修正指示の欄も持たない項目が入ることがある。件数だけが、その存在を示す
+      - この項目は、印が無いので対応記録を付けられない。終了 4 のまま、読んで採否を決める
+      - 古いレビューが読めないと、後続のレビューが付いても、その PR は終了 4 のままになる
+    - 見出しの `Actionable comments posted: N` は使えない。これはインラインの指摘の件数で、本文の指摘の印とは数える対象が違う
+    - Follow-up Comments の見出しには件数が無いので、修正指示の欄の数で突き合わせる。印も欄も見出しも無くなるほど書式が変わると、気付けない
+  - 見たことのない形式に出会ったら `scripts/pr_findings_test.py` に検体を足し、`python3 scripts/pr_findings_test.py` で全形式が通ることを確かめる
 - 本文項目には resolved の概念が無い
   - `auto_incremental_review` は前回レビュー以降の差分しか見ないため、後続レビューに再掲されないことは対応済みを意味しない
   - `pr-findings.sh` は全レビュー本文のフィンガープリントの和集合を「一度でも指摘された項目」として扱う
     - 対応した PR コメントにそのフィンガープリント（`cr-comment:v1:HASH`）を含めて初めて対応済みと判定する
 - 指摘 0 件のときは review 本文自体を作らない
   - `gh api .../pulls/{n}/reviews` の件数だけを「レビュー済みか」の判定に使うと、投稿済みでも 0 件のまま待ち続ける
-  - `read-reviews.sh` の区画 0 に出す CodeRabbit のコミットステータス（`gh pr checks` の CodeRabbit 行と同じ情報源）を合わせて見る
-  - ステータスが `queued` / `in progress` の間はレビュー中
-  - `success` になれば review 本文が無くても指摘 0 件のレビュー済みとして扱う
-  - `failure` / `error` / ステータスなしは、review 本文が無くても「完了」の根拠にせず要確認へ回す（正常終了の保証が無いため）
+  - `read-reviews.sh` の区画 0 に出す CodeRabbit の check run（`gh pr checks` の CodeRabbit 行と同じ情報源）を合わせて見る
+  - `status` が `queued` / `in_progress` の間はレビュー中。draft の間の `skipped` も、Ready 化の後の新しい check run を待つ
+  - `completed` / `success` になれば review 本文が無くても指摘 0 件のレビュー済みとして扱う
+  - それ以外の `completed`（`failure`・`cancelled` など）や check run なしは、review 本文が無くても「完了」の根拠にせず要確認へ回す（正常終了の保証が無いため）
+  - CodeRabbit は、結果の出し先をコミットステータスから check run へ移した。コミットステータスの API（`commits/{sha}/statuses`）だけを読むと、レビュー済みでも「なし」と出る
+  - どちらに出るかは PR ではなく、HEAD のコミットを push した時期で決まる。読み替えは次の節に従う
+
+## HEAD へのレビューが済んだかの見分け方
+
+CodeRabbit は指摘 0 件のとき review 本文を作らないので、`read-reviews.sh` の区画 0 から読む CodeRabbit の状態で見分ける。状態は HEAD の check run（`status` / `conclusion`）から読む。check run が無く、コミットステータスだけがある HEAD（出し先が移る前に push したコミット）では、コミットステータスを読み替えて使う。両方あるときは check run を優先する。
+
+- 待ち（[SKILL.md](SKILL.md) の「待機中」）
+  - check run が `queued` / `in_progress`、またはコミットステータスが `pending`
+  - Ready 化の直後で、最新がまだ draft の間の結果のとき。check run の `completed` / `skipped`、コミットステータスの `success` で説明が `Review skipped: draft pull request` のものが当たる。Ready 化の後に新しい結果が出るので、それを待つ
+  - 数巡待っても新しい結果が出ないときは、下の「それ以外の理由で数巡待っても走らない」に従う
+- 済み
+  - check run が `completed` / `success`、またはコミットステータスが `success` で説明が `Review completed`
+  - review 本文が無くても「未レビュー」ではなく、指摘 0 件のレビュー済みとして扱う
+- 異常（[SKILL.md](SKILL.md) の「要確認」）
+  - check run が `completed` で上記以外（`failure`・`cancelled` など）、コミットステータスが `failure` / `error`、またはどちらも無い
+  - Ready の後も `skipped`（draft 以外の理由のスキップ）のまま変わらない
+  - review が正常に終わった保証が無いので、review 本文の有無に関わらず「完了」の根拠にしない
 - サマリは PR 先頭コメントを上書き更新する
   - 毎回最新を読み直す
   - docstring 不足・PR 説明文の乖離・テスト不足などのメタ警告が混じる
@@ -44,6 +80,8 @@
 対応・返信も済んでいるスレッドが、bot 側の再走査で「前回と類似」としてファイルをスキップされ、未解決の表示だけ残ることがある。
 
 - この場合は無理に resolve しない
+  - 権限の設定で、スレッドを解決済みにできない環境もある
+  - 返信があれば `pr-findings.sh` は返信済みと数え、未対応には残さない
 - 当該スレッドに対応内容を書き足す
 - 見送った点があれば、その理由も書き足す
 - bot がスキップした旨も書き足す
