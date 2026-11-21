@@ -30,7 +30,7 @@
     {
       "name": "agent-ops",
       "source": "./plugins/agent-ops",
-      "description": "開発を子セッションへ委ねる司令塔と、会話の引き継ぎ"
+      "description": "開発を子セッションへ委ねる司令塔と、会話の引き継ぎ、Orca を devcontainer につなぐ手順"
     }
   ]
 }
