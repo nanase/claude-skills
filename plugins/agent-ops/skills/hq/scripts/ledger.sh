@@ -11,8 +11,8 @@
 #       --host は HQ からファイルが見えない別の環境で打つもので、ファイルが見えないため自動では検知しない
 #   ledger.sh [-l 台帳名] add merge <S番号> <PR番号>
 #   ledger.sh [-l 台帳名] add close <S番号|-> <issue番号>
-#   ledger.sh [-l 台帳名] add cleanup <S番号> <セッション名>
-#       セッション名は ListAgents の名前。登録簿から pid を引いて持ち、名前が変わっても追える
+#   ledger.sh [-l 台帳名] add cleanup <S番号> <内部名>
+#       内部名は ListAgents の名前（人に見えるセッション名ではない）。登録簿から pid を引いて持ち、名前が変わっても追える
 #   ledger.sh [-l 台帳名] list R
 #       未解決の報告を「- R3 ⏸ S2 見出し」の形で出す。⏸ は子が人の判断を待って止まっているもの
 #   ledger.sh [-l 台帳名] list ask
@@ -135,7 +135,12 @@ add() {
         write_item "$id" U "$sid" "$title" "place: host" "command: $cmd" < /dev/null
       else
         # どこで打たれても HQ の保管先へ書くよう、保管先を前に付けて渡す
-        cmd=$(quote_args "HQ_STORE=$HQ_STORE" "$hq_script_dir/run.sh" "$id" -C "$dir" -- "$@")
+        # 人が打つパスは、メインの作業ツリーのものにする。HQ が worktree にいると、
+        # その worktree を消した後にパスが無くなるため。メイン側に無いとき（プラグインで入れたとき・
+        # 試験用の保管先など）は自分の隣を使う。
+        local run="$HQ_STORE/../skills/hq/scripts/run.sh"
+        if [ -x "$run" ]; then run=$(cd "$(dirname "$run")" && pwd)/run.sh; else run=$hq_script_dir/run.sh; fi
+        cmd=$(quote_args "HQ_STORE=$HQ_STORE" "$run" "$id" -C "$dir" -- "$@")
         write_item "$id" U "$sid" "$title" "place: local" "command: $cmd" < /dev/null
       fi
       ;;
@@ -150,11 +155,14 @@ add() {
     cleanup)
       [ "$sid" != "-" ] || die "cleanup には S番号が要ります"
       local name=${1:-} f pid start
-      [ -n "$name" ] || die "セッション名を渡してください"
+      [ -n "$name" ] || die "内部名（ListAgents の名前）を渡してください"
       pid=""
       for f in "$HQ_SESSIONS_DIR"/*.json; do
         [ -f "$f" ] || continue
-        [ "$(jq -r '.name // empty' "$f")" = "$name" ] || continue
+        # 名前の空白類（NBSP など）は、普通の空白 1 つにそろえ前後を落として、session_names.py と同じ基準で比べる
+        jq -e --arg n "$name" '
+          def norm: gsub("[\\s\u001c-\u001f\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u3000]+"; " ") | sub("^ "; "") | sub(" $"; "");
+          (.name // "" | tostring | norm) == ($n | norm)' "$f" > /dev/null || continue
         start=$(jq -r '.procStart // empty' "$f")
         local p
         p=$(jq -r '.pid // empty' "$f")

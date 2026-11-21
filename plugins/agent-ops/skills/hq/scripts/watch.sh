@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# watch.sh — 台帳の未解決のお願いを見張り、どれかが片付いたら知らせて終わる。
+# watch.sh — 台帳の未解決のお願いを見張り、どれかが片付いたら知らせて終わる。片付かなくても、時間切れで終わる。
 #
 # 使い方:
 #   watch.sh [-l 台帳名]            見張る。HQ は Bash の run_in_background で走らせる
@@ -8,7 +8,7 @@
 # 見張る対象と検知の仕方:
 #   U（HQ と同じ環境）  run.sh が置く終了コードのファイル。5 秒ごと
 #   cleanup            登録簿から引いた pid のプロセスが消えたか。5 秒ごと
-#   merge・close       gh で PR・issue の状態。GH_INTERVAL 秒（既定 60）ごと
+#   merge・close       gh で PR・issue の状態。GH_INTERVAL 秒（既定 60）ごと。gh は 1 回 30 秒で打ち切る
 # 別の環境で打つ U は見えないため見張らない。
 #
 # 出力（標準出力、1 行 1 件）:
@@ -17,10 +17,13 @@
 #   EVENT=close-42 STATE=CLOSED
 #   EVENT=cleanup-S9 SESSION=gone
 #   EVENT=none                          見張る対象が無い
+#   EVENT=renew                         時間切れ。片付いたお願いは無い。張り直す
 #   --status のときは次のどれか
 #     WATCH=running PID=<pid>   見張りが動いている
 #     WATCH=stopped             止まっていて、見張る対象がある。張り直す
 #     WATCH=nothing             止まっていて、見張る対象が無い。張らない
+# バックグラウンドの時間の上限（2 時間）で止められる前に、WATCH_LIFETIME 秒（既定 6600）で自分から終わる。
+# 片付いたお願いがあるときは、そちらを知らせて終わり、EVENT=renew は出さない。
 # 起動した時点で既に片付いているものも、最初の 1 巡で知らせる。人が HQ より先に済ませても取りこぼさない。
 # 見張る対象は 1 巡ごとに台帳から読み直す。走らせた後に足したお願いも、張り直さずに拾う。
 #
@@ -83,6 +86,9 @@ owner_start=""
 
 gh_interval=${GH_INTERVAL:-60}
 last_gh=0
+lifetime=${WATCH_LIFETIME:-6600}
+[[ "$lifetime" =~ ^[0-9]+$ ]] || lifetime=6600
+deadline=$(( $(date +%s) + 10#$lifetime ))
 
 while true; do
   events=()
@@ -112,14 +118,14 @@ while true; do
       merge)
         watched=1
         if [ "$check_gh" = 1 ]; then
-          state=$(gh pr view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
+          state=$(timeout 30 gh pr view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
           case "$state" in MERGED|CLOSED) events+=("EVENT=$id STATE=$state") ;; esac
         fi
         ;;
       close)
         watched=1
         if [ "$check_gh" = 1 ]; then
-          state=$(gh issue view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
+          state=$(timeout 30 gh issue view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
           [ "$state" = CLOSED ] && events+=("EVENT=$id STATE=$state")
         fi
         ;;
@@ -135,6 +141,10 @@ while true; do
     exit 0
   fi
   if [ -n "$owner" ] && [ "$(hq_proc_start "$owner")" != "$owner_start" ]; then
+    exit 0
+  fi
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo "EVENT=renew"
     exit 0
   fi
   sleep 5
