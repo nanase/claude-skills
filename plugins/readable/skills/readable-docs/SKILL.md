@@ -56,6 +56,10 @@ Issue・設計文書・リンク先に書いてある背景・原因・再現手
 
 背景と原因は Issue に任せ、PR には書かない。
 
+## README
+
+README は紹介・動かし方・ライセンスに絞る。コマンドの一覧や CI・公開の手順のような開発者向けの内容は、別の文書（DEVELOPMENT.md など）に置く。README からはリンクだけを張る。
+
 ## よくある失敗と直し方
 
 before / after の例は [ANTIPATTERNS.md](ANTIPATTERNS.md) を参照する。

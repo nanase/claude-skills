@@ -31,6 +31,24 @@
       "name": "agent-ops",
       "source": "./plugins/agent-ops",
       "description": "開発を子セッションへ委ねる司令塔と、会話の引き継ぎ、Orca を devcontainer につなぐ手順"
+    },
+    {
+      "name": "yomiyasu",
+      "source": {
+        "source": "github",
+        "repo": "nanaism/yomiyasu",
+        "sha": "fbd4e420fb71a6ba90f475898cf611ccb6a08cb2"
+      },
+      "description": "AI が書いた日本語を、意味と条件を保って推敲する（外部: nanaism/yomiyasu、MIT）"
+    },
+    {
+      "name": "natural-japanese",
+      "source": {
+        "source": "github",
+        "repo": "coji/natural-japanese",
+        "sha": "840bd400cbcb64c8b64d492a144da54fc05776c5"
+      },
+      "description": "仕事の文書を読みやすく書き直し、論旨を決裁者の目で検査する（外部: coji/natural-japanese、MIT）"
     }
   ]
 }

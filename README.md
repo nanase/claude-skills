@@ -41,7 +41,7 @@ claude plugin marketplace add https://github.com/nanase/claude-skills.git
 
 | プラグイン | スキル | 使うとき |
 | --- | --- | --- |
-| `readable` | readable-japanese, readable-docs, readable-skill, text-review | 文章を書く。常に必要 |
+| `readable` | japanese-routing, readable-japanese, readable-docs, readable-skill, text-review | 文章を書く。常に必要 |
 | `code` | script-encoding, comment-audit | コードを書く。コメントが増えた |
 | `flow` | dev-flow, requirements-define, design-proposal, convention-review, reproduce-diagnose, pr-review-loop, label-apply | GitHub で開発する |
 | `ui` | design-options, visual-review | 画面がある |
@@ -52,6 +52,30 @@ claude plugin marketplace add https://github.com/nanase/claude-skills.git
 `readable` の text-review だけ特性が違います。直す文言が多いとき、対象と修正案を並べたページを公開し、採用・修正・保留をまとめて判定してもらう仕組みです。判定は 1 件ずつ保存され、結果はページから直接読み戻せます。
 
 `readable` にはコマンドが 1 つあります。`/readable:ng <語>` と打つと、その語を「使わない語」として `.claude/NG.md` に記録します。会話は止まらず、言い換えも聞かれません。readable-japanese が語彙を見るとき、このファイルを併せて参照します。
+
+`readable` の japanese-routing は、書くもの（PR・UI の文言・解説・議事録・メールなど）ごとに使うスキルを選ぶ対応表です。全体の CLAUDE.md（`~/.claude/CLAUDE.md`）に次の 1 文を書くと、どのプロジェクトでも日本語を書く前に表が読まれます。
+
+```md
+日本語を書く直前に、Skill ツールで `readable:japanese-routing` を読み、表で選んだスキルを読む。
+```
+
+## 外部のプラグイン
+
+対応表が使う外部の作者のプラグインも、このマーケットプレイスから入れられます。中身を確かめた版の SHA に固定して載せています。
+
+| プラグイン | 作者・ライセンス | スキル | 使うとき |
+| --- | --- | --- | --- |
+| `yomiyasu` | [nanaism/yomiyasu](https://github.com/nanaism/yomiyasu)・MIT | yomiyasu | 解説・記事・PR 本文を推敲する |
+| `natural-japanese` | [coji/natural-japanese](https://github.com/coji/natural-japanese)・MIT | natural-japanese, critical-thinking | 議事録・企画書・報告書を書く。論旨を検査する |
+
+```sh
+claude plugin install yomiyasu@nanase
+claude plugin install natural-japanese@nanase
+```
+
+版を上げるときは、上流の差分を読んで hooks・MCP・外部への通信が増えていないかを確かめてから、`marketplace.json` の `sha` を書き換えます。
+
+対応表のメールやチャットの行が使う [AnIT012/nihongo](https://github.com/AnIT012/nihongo) はプラグインの形をしていないので載せていません。使うなら作者の手順で入れます。
 
 ## 更新
 
