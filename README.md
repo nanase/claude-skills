@@ -44,7 +44,7 @@ claude plugin marketplace add https://github.com/nanase/claude-skills.git
 | `readable` | japanese-routing, readable-japanese, readable-docs, readable-skill, text-review | 文章を書く。常に必要 |
 | `code` | script-encoding, comment-audit | コードを書く。コメントが増えた |
 | `flow` | dev-flow, requirements-define, design-proposal, convention-review, reproduce-diagnose, pr-review-loop, label-apply | GitHub で開発する |
-| `ui` | design-options, visual-review | 画面がある |
+| `ui` | design-options, visual-review, human-check-loop | 画面がある。人が見て判定するケースを回す |
 | `agent-ops` | hq, handoff, orca-devcontainer | 開発を子セッションへ委ねる。Orca を devcontainer につなぐ |
 
 呼び出しは `/flow:dev-flow` の形です。名前が衝突しなければ `/dev-flow` でも通ります。
