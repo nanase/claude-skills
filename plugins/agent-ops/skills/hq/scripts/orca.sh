@@ -7,7 +7,11 @@
 #       Orca の既定のモデルに任せると、Orca の設定しだいで Opus になる。起動したモデルを MODEL= で出す
 #       origin/main を取り直し、そこからワークスペースを作って子を起動する。子へ渡す 3 行は
 #       ハンドオフの title と、メインの作業ツリーからの絶対パスで組む。3 行目には、HQ の内部名から
-#       枝番を除いた頭（hq-ec [0830b3] なら hq-）も添える。子が宛先を見失ったときに使う。
+#       枝番を除いた頭（hq-ec [0830b3] なら hq-）と、HQ の sessionId（環境変数
+#       CLAUDE_CODE_SESSION_ID）も添える。子が宛先を見失ったときに、頭の探索と hq_address.sh で使う。
+#       子はチャット（--surface chat）で立ち上げる。ターミナルの子は、アカウントを切り替えると旧アカウントの
+#       まま使えなくなる。チャットを開けずターミナルへ落ちたときは、SURFACE=terminal を標準エラーへ出す
+#       子を起動した後に、各アカウントの sessions を共有先へのリンクに掛け直す（_sessions.sh）
 #       作った worktree に .envrc があれば、direnv allow を済ませてから子を起動する（--setup skip では
 #       セットアップの中の許可が掛からず、.envrc の環境変数が読み込まれない）。失敗したら子を起動せず止める。
 #       作った worktree のパスを、ハンドオフの frontmatter に worktree: として書き足す
@@ -27,6 +31,8 @@ set -euo pipefail
 
 # shellcheck source=_store.sh
 . "$(dirname "$0")/_store.sh"
+# shellcheck source=_sessions.sh
+. "$(dirname "$0")/_sessions.sh"
 
 die() { echo "orca.sh: $*" >&2; exit 2; }
 
@@ -81,6 +87,9 @@ launch() {
   hq_prefix=$(printf '%s' "$hq_to" | sed -nE 's/^(.+)-[0-9a-z]+ \[[0-9a-f]+\]$/\1/p')
   line3="HQ のセッション名は $hq_name、宛先は $hq_to です。"
   [ -z "$hq_prefix" ] || line3="${line3%。}（内部名の頭は ${hq_prefix}-）。"
+  # 内部名・ref・ソケットは、アカウントを切り替えると変わる。sessionId は変わらないので、
+  # 子が hq_address.sh で今の宛先を引き直せるよう添える
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || line3="${line3%。}。sessionId は ${CLAUDE_CODE_SESSION_ID} です。"
   prompt="セッション名: $title
 $file を最初に読み、その指示に従って着手してください。
 $line3"
@@ -103,10 +112,25 @@ $line3"
     command -v direnv > /dev/null || die "direnv が見つかりません。$path の .envrc は未許可で、子は起動していません"
     direnv allow "$path" || die "direnv allow に失敗しました。$path の .envrc は未許可で、子は起動していません"
   fi
-  "$orca" agent launch --worktree "path:$path" \
-    --agent claude --surface terminal --model "$model" --effort high --prompt "$prompt" --json > /dev/null \
+  # チャットで立ち上げる。ターミナルの子は、アカウントを切り替えると旧アカウントのまま残って使えなくなる
+  # （../ORCA.md の「切り替えたときの動き」）。チャットの子は切り替え後も続けられた
+  local launched
+  launched=$("$orca" agent launch --worktree "path:$path" \
+    --agent claude --surface chat --model "$model" --effort high --prompt "$prompt" --json) \
     || die "子の起動に失敗しました。worktree は作成済みです: $path"
   echo "MODEL=$model EFFORT=high"
+  # チャットを開けないと、Orca はターミナルへ落ちることがある。結果の outcome.kind は、チャットなら
+  # structured。それ以外（読めないときを含む）は、ターミナルで立ち上がったものとして警告する
+  local kind
+  kind=$(printf '%s' "$launched" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["outcome"]["kind"])' 2> /dev/null) || kind=""
+  if [ "$kind" = structured ]; then
+    echo "SURFACE=chat"
+  else
+    echo "SURFACE=terminal (outcome.kind=${kind:-読めません})。チャットで立ち上がっていません。アカウントを切り替えると、この子は旧アカウントのまま使えなくなります" >&2
+  fi
+  # Orca は子を立ち上げた直後に、アカウントの sessions を実ディレクトリへ作り直すことがある。
+  # そのままだと HQ と子が互いの ListAgents に出ない。失敗しても起動は済んでいるので、知らせるだけにする
+  hq_relink_sessions || echo "LINK の掛け直しに失敗しました。../ORCA.md の「アカウントを切り替える」を見てください" >&2
 }
 
 cleanup() {
