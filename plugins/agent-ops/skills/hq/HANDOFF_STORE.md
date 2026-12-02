@@ -45,6 +45,7 @@ pr:
 
 - `title` — 子へ渡す 3 行の 1 行目に使う。頭に S 番号を付ける
   - S 番号は PR やコミットへ写さない（[CHILD_BRIEFING.md](CHILD_BRIEFING.md) の「内部の番号を外に出さない」）
+  - S 番号の後ろは、readable-docs の「PR・Issue のタイトルとコミットの件名」に合わせて体言止めにする。PR のタイトルに流用されるため。例: `S12 認証リトライの実装`
 - `sid` — 子セッションの S 番号。`scripts/ledger.sh next S` で取る（[LEDGER.md](LEDGER.md)）
 - `issue` — 進捗の管理先
 - `session` — 子の初回連絡を受けてから `内部名 [ref]` の形で埋める（名前の 3 種は [SKILL.md](SKILL.md) の「連絡経路」）
