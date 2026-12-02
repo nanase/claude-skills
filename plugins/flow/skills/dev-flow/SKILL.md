@@ -74,7 +74,7 @@ name: dev-flow
      - CI が `pull_request` で起動する設定なら、ブランチの push では CI が走らない。PR を出すまでの push に CI の実行時間はかからない
      - PR を出した後は、push のたびに CI 全体が走る。draft でも同じである
    - commit→push→PR
-   - コミットメッセージと PR 本文は、書く直前に `readable:japanese-routing` を読み、その表に従って書く
+   - コミットメッセージ・PR のタイトルと本文は、書く直前に `readable:japanese-routing` を読み、その表に従って書く
      - PR 本文は、表に従って推敲してから出す
      - 長い作業のあとは書き方の指示が読み飛ばされやすいので、提出の段で読み直す
    - PR は draft で起票する。レビュー bot は draft を見ないので、push してもレビュー回数を消費しない
