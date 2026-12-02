@@ -10,7 +10,7 @@ name: japanese-routing
 | 書くもの | スキル |
 | --- | --- |
 | PR の本文 | `readable:readable-japanese` と `readable:readable-docs` で書き、出す前に `yomiyasu:yomiyasu` で推敲する |
-| Issue の本文、コミットメッセージ、コードのコメント、Markdown の文書 | `readable:readable-japanese` と `readable:readable-docs` |
+| PR と Issue のタイトル、Issue の本文、コミットの件名と本文、コードのコメント、Markdown の文書 | `readable:readable-japanese` と `readable:readable-docs` |
 | 画面に出す UI の文言 | `readable:readable-japanese` |
 | デザイン案のアーティファクト（案の説明と、案に載せる画面の文言） | 画面の文言は `readable:readable-japanese` で書き、案の説明は公開するたびに `yomiyasu:yomiyasu` で推敲する |
 | 解説・記事の推敲 | `yomiyasu:yomiyasu` |
