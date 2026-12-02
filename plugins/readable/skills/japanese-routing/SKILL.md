@@ -1,5 +1,5 @@
 ---
-description: 日本語を書く直前に、書くものに合うスキルを選ぶ対応表である。PR・コミット・文書・UI の文言・解説・議事録・メールなど、日本語を書く前に使う。
+description: 日本語を書く直前に、書くものに合うスキルを選ぶ対応表である。PR・コミット・文書・UI の文言・デザイン案・解説・議事録・メールなど、日本語を書く前に使う。
 name: japanese-routing
 ---
 
@@ -12,6 +12,7 @@ name: japanese-routing
 | PR の本文 | `readable:readable-japanese` と `readable:readable-docs` で書き、出す前に `yomiyasu:yomiyasu` で推敲する |
 | Issue の本文、コミットメッセージ、コードのコメント、Markdown の文書 | `readable:readable-japanese` と `readable:readable-docs` |
 | 画面に出す UI の文言 | `readable:readable-japanese` |
+| デザイン案のアーティファクト（案の説明と、案に載せる画面の文言） | 画面の文言は `readable:readable-japanese` で書き、案の説明は公開するたびに `yomiyasu:yomiyasu` で推敲する |
 | 解説・記事の推敲 | `yomiyasu:yomiyasu` |
 | 議事録・企画書・報告書・スライドの構成 | `natural-japanese:natural-japanese` |
 | 提案書・企画書の論旨の検査 | `natural-japanese:critical-thinking` |
