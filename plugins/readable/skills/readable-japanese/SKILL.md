@@ -27,7 +27,7 @@ name: readable-japanese
 - タイトル
   - セクション名を含む
   - コミット名
-  - PR と Issue のタイトルの書き方は readable-docs の「PR と Issue のタイトル」に従う
+  - PR・Issue のタイトルとコミットの件名の書き方は readable-docs の「PR・Issue のタイトルとコミットの件名」に従う
 - 箇条書き
 - UI のボタン・トグル・メニュー・ラベル・凡例・案内
   - 詳細は「UI の文言」
