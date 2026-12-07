@@ -43,7 +43,7 @@ fi
 ledger=$(hq_ledger_dir)
 runs=$(hq_runs_dir)
 mkdir -p "$ledger"
-lock="$ledger/.watch.lock"
+lock="$ledger/.watch.lock.d"
 
 # 見張る対象が台帳に残っているか。別の環境で打つ U は見張れないため数えない。
 has_targets() {
@@ -58,16 +58,18 @@ has_targets() {
   return 1
 }
 
-exec 9>>"$lock"
-if ! flock -n 9; then
-  echo "WATCH=running PID=$(cat "$ledger/.watch.pid" 2>/dev/null)"
-  exit 0
-fi
 if [ "${1:-}" = "--status" ]; then
-  if has_targets; then echo "WATCH=stopped"; else echo "WATCH=nothing"; fi
+  holder=$(hq_lock_holder "$lock")
+  if [ -n "$holder" ]; then echo "WATCH=running PID=$holder"
+  elif has_targets; then echo "WATCH=stopped"
+  else echo "WATCH=nothing"; fi
   exit 0
 fi
-echo $$ > "$ledger/.watch.pid"
+if ! hq_lock "$lock"; then
+  echo "WATCH=running PID=$(hq_lock_holder "$lock")"
+  exit 0
+fi
+trap 'hq_unlock "$lock"' EXIT
 
 # 祖先をたどり、登録簿に載っている Claude のセッションを持ち主とする。見つからなければ持ち主を見ない。
 # 登録簿には閉じたセッションの json も残るため、開始時刻まで合うものだけを持ち主と認める。
@@ -118,14 +120,14 @@ while true; do
       merge)
         watched=1
         if [ "$check_gh" = 1 ]; then
-          state=$(timeout 30 gh pr view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
+          state=$(hq_timeout 30 gh pr view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
           case "$state" in MERGED|CLOSED) events+=("EVENT=$id STATE=$state") ;; esac
         fi
         ;;
       close)
         watched=1
         if [ "$check_gh" = 1 ]; then
-          state=$(timeout 30 gh issue view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
+          state=$(hq_timeout 30 gh issue view "$(hq_field "$f" target)" --json state -q .state 2>/dev/null) || state=""
           [ "$state" = CLOSED ] && events+=("EVENT=$id STATE=$state")
         fi
         ;;
