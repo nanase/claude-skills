@@ -83,7 +83,7 @@ Host myapp-devcontainer
 - Claude Code の worktree（`.claude/worktrees/`）は、SSH の接続先では Orca のサイドバーに出ない
   - 並べて見たいときは、Orca のワークスペース（Orca が作る git worktree）で子を起動する
 - Claude のアカウントを切り替えると、別のアカウントのセッションどうしが `ListAgents` に出なくなることがある
-  - 直し方は、開発を子セッションへ委ねる司令塔のスキルの、Orca 向けの手順にある
+  - セッションどうしの連絡は、`SendMessage` ではなく Orca のメール（`orca orchestration send`）で行う。Orca のセッション ID で届くため、アカウントに左右されない
 
 ## おかしいときに見る所
 
@@ -91,7 +91,7 @@ Host myapp-devcontainer
 | --- | --- |
 | Orca からつながらない | ホストで `ssh myapp-devcontainer true`。パスフレーズを聞かれるなら鍵が agent に無い |
 | 権限の確認が出ない・出すぎる | 接続先ごとの Agent の設定と、`ps -eo args` の起動引数 |
-| メッセージが保留・期限切れになる | 送る側と受ける側の mode |
+| `SendMessage` が保留・期限切れになる | 送る側と受ける側の mode。Orca のメールに切り替えれば起きない |
 | ワークスペースが worktree にならない | リポジトリの登録の種類（git か folder か） |
 | ワークスペースを作るたびにポートが埋まる | リポジトリのセットアップのスクリプト |
 | push で認証に失敗する | `gh auth setup-git` を打ったか |

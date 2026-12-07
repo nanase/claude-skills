@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# orca.sh — Orca で動く HQ が、子のワークスペースを作って起動し、完了後に片付ける。手順の理由は ../ORCA.md にある。
+# orca.sh — Orca で動く HQ が、子のワークスペースを作って起動し、状態を確かめ、完了後に片付ける。
+# 手順の理由は ../ORCA.md にある。環境変数 ORCA_CLI_COMMAND（Orca が設定する）の CLI を使う。
 #
 # 使い方:
-#   orca.sh launch <ハンドオフ> <ワークスペース名> --hq-name <HQ のセッション名> --hq-to '<HQ の内部名 [ref]>' [--opus]
-#       モデルとエフォートは常に明示して渡す。モデルの既定は sonnet、--opus のときだけ opus。エフォートは high。
+#   orca.sh launch <ハンドオフ> <ワークスペース名> [--opus]
+#       origin/main を取り直し、HQ のワークスペースの子としてワークスペースを作り、子をチャットで起動する。
+#       モデルとエフォートは常に明示して渡す。既定は sonnet、--opus のときだけ opus。エフォートは high。
 #       Orca の既定のモデルに任せると、Orca の設定しだいで Opus になる。起動したモデルを MODEL= で出す
-#       origin/main を取り直し、そこからワークスペースを作って子を起動する。子へ渡す 3 行は
-#       ハンドオフの title と、メインの作業ツリーからの絶対パスで組む。3 行目には、HQ の内部名から
-#       枝番を除いた頭（hq-ec [0830b3] なら hq-）と、HQ の sessionId（環境変数
-#       CLAUDE_CODE_SESSION_ID）も添える。子が宛先を見失ったときに、頭の探索と hq_address.sh で使う。
-#       子はチャット（--surface chat）で立ち上げる。ターミナルの子は、アカウントを切り替えると旧アカウントの
-#       まま使えなくなる。チャットを開けずターミナルへ落ちたときは、SURFACE=terminal を標準エラーへ出す
-#       子を起動した後に、各アカウントの sessions を共有先へのリンクに掛け直す（_sessions.sh）
+#       子へ渡す 3 行は、ハンドオフの title、メインの作業ツリーからの絶対パス、HQ の宛先
+#       （orca_session_id:$ORCA_AGENT_SESSION_ID）で組む
 #       作った worktree に .envrc があれば、direnv allow を済ませてから子を起動する（--setup skip では
-#       セットアップの中の許可が掛からず、.envrc の環境変数が読み込まれない）。失敗したら子を起動せず止める。
-#       作った worktree のパスを、ハンドオフの frontmatter に worktree: として書き足す
+#       セットアップの中の許可が掛からず、.envrc の環境変数が読み込まれない）。失敗したら子を起動せず止める
+#       ハンドオフの frontmatter に worktree:・session:（子の宛先）・surface: を書き足し、チャットの名前を title にする
+#       チャットを開けずターミナルへ落ちたときは、SURFACE=terminal と Orca の理由を標準エラーへ出す
+#   orca.sh relaunch <ハンドオフ> [--opus]
+#       止まった子を、残っている作業ツリーで立ち上げ直す。3 行に、立ち上げ直した旨の 4 行目を足す
+#   orca.sh status
+#       HQ が返事のたびに流す。子ごとの宛先と状態を出し、変わった宛先をハンドオフへ書き戻す（orca_state.py）
+#   orca.sh mark <ハンドオフ> <状態> [<PR 番号>]
+#       子のワークスペースのカード（Orca のサイドバー）に、報告の表と同じ状態を出す。状態はコメントに書き、
+#       ボードの列（in-progress・in-review）にも振り分ける。完了した子は cleanup でカードごと消すので扱わない。
+#       人の番になる状態（人の操作待ち・マージ待ち）では未読の印を付け、ほかでは外す。
+#       PR 番号を渡すとカードに PR をつなぐ
+#   orca.sh find-hq [<HQ の宛先>]
+#       子が HQ を見失ったときに打つ（orca_state.py）
 #   orca.sh cleanup <ハンドオフ>
 #       frontmatter の worktree: のパスで、未コミットの変更と未 push のコミットが無いことを確かめてから、
 #       ワークスペース（worktree・ローカルブランチ・子のセッション）を消し、ハンドオフを .done/ へ移す。
@@ -26,13 +35,10 @@
 #       （例: devenv を使うリポジトリなら HQ_CLEANUP_CACHE_DIRS=.devenv）
 #
 # <ハンドオフ> は保管先（_store.sh）の中のファイル名か、そのパス。
-# 環境変数 ORCA_CLI_COMMAND（Orca が設定する）の CLI を使う。
 set -euo pipefail
 
 # shellcheck source=_store.sh
 . "$(dirname "$0")/_store.sh"
-# shellcheck source=_sessions.sh
-. "$(dirname "$0")/_sessions.sh"
 
 die() { echo "orca.sh: $*" >&2; exit 2; }
 
@@ -54,83 +60,126 @@ set_field() {
   tmp=$(mktemp)
   awk -v k="$k" -v v="$v" '
     NR==1 && $0=="---" {print; fm=1; next}
-    fm && index($0, k": ")==1 {print k": "v; done=1; next}
+    fm && (index($0, k": ")==1 || $0==k":") {print k": "v; done=1; next}
     fm && $0=="---" {if (!done) print k": "v; print; fm=0; next}
     {print}' "$f" > "$tmp"
   cat "$tmp" > "$f"
   rm -f "$tmp"
 }
 
+# 子へ渡す 3 行。4 行目は relaunch のときだけ足す
+child_prompt() {
+  local title=$1 file=$2 extra=${3:-}
+  printf 'セッション名: %s\n%s を最初に読み、その指示に従って着手してください。\nHQ の宛先は %s です。' \
+    "$title" "$file" "$(hq_to)"
+  [ -z "$extra" ] || printf '\n%s' "$extra"
+}
+
+hq_to() { printf 'orca_session_id:%s' "$ORCA_AGENT_SESSION_ID"; }
+
+# 起動の結果（agent launch の JSON）から、宛先と画面の種類を読んでハンドオフへ書く
+record_launch() {
+  local file=$1 title=$2 launched=$3 kind sid handle detail
+  read -r kind sid handle < <(printf '%s' "$launched" | python3 -c '
+import json, sys
+o = json.load(sys.stdin)["result"]["outcome"]
+print(o.get("kind") or "-", o.get("sessionId") or "-", o.get("handle") or "-")') || die "起動の結果を読めません: $launched"
+  if [ "$kind" = structured ]; then
+    set_field "$file" session "orca_session_id:$sid"
+    set_field "$file" surface chat
+    echo "SURFACE=chat TO=orca_session_id:$sid"
+    # 人は Orca のタブの名前で子を見分ける。S 番号の入った title にする
+    "$orca" chat rename --session "$sid" --name "$title" --json > /dev/null \
+      || echo "チャットの名前を変えられませんでした。動作には影響しません" >&2
+  else
+    set_field "$file" session "$handle"
+    set_field "$file" surface terminal
+    detail=$(printf '%s' "$launched" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["receipt"]["detail"])' 2> /dev/null) || detail="理由を読めません"
+    echo "SURFACE=terminal TO=$handle"
+    echo "チャットで立ち上がりませんでした（Orca の理由: $detail）。../ORCA.md の「ターミナルで立ち上がったとき」を見てください" >&2
+  fi
+}
+
 launch() {
-  local file name hq_name="" hq_to="" model=sonnet
-  [ $# -ge 2 ] || die "launch <ハンドオフ> <ワークスペース名> --hq-name … --hq-to … [--opus]"
+  local file name model=sonnet
+  [ $# -ge 2 ] || die "launch <ハンドオフ> <ワークスペース名> [--opus]"
   file=$(handoff_path "$1"); name=$2; shift 2
   while [ $# -gt 0 ]; do
     case "$1" in
-      --hq-name) hq_name=${2:-}; shift 2 ;;
-      --hq-to) hq_to=${2:-}; shift 2 ;;
       --opus) model=opus; shift ;;
       *) die "launch の引数が読めません: $1" ;;
     esac
   done
   [[ "$name" =~ ^s[0-9]+-[a-z0-9-]+$ ]] || die "ワークスペース名は s<番号>-<スラッグ>（英小文字・数字・-）にしてください（現在: $name）"
-  [ -n "$hq_name" ] && [ -n "$hq_to" ] || die "--hq-name と --hq-to を渡してください"
-  [[ "$hq_to" =~ ^.+\ \[[0-9a-f]+\]$ ]] || die "--hq-to は ListAgents の「内部名 [ref]」の形で渡してください（現在: $hq_to）"
   [ -z "$(hq_field "$file" worktree)" ] || die "このハンドオフは起動済みです（worktree: $(hq_field "$file" worktree)）"
   local title
   title=$(hq_field "$file" title)
   [ -n "$title" ] || die "ハンドオフに title がありません"
 
-  # Orca の内部名は「ワークスペース名-枝番」の形で、開き直しても枝番しか変わらない。
-  # 子が宛先を見失ったときの手がかりとして、枝番と ref を除いた頭を 3 行目に添える
-  local prompt hq_prefix line3
-  hq_prefix=$(printf '%s' "$hq_to" | sed -nE 's/^(.+)-[0-9a-z]+ \[[0-9a-f]+\]$/\1/p')
-  line3="HQ のセッション名は $hq_name、宛先は $hq_to です。"
-  [ -z "$hq_prefix" ] || line3="${line3%。}（内部名の頭は ${hq_prefix}-）。"
-  # 内部名・ref・ソケットは、アカウントを切り替えると変わる。sessionId は変わらないので、
-  # 子が hq_address.sh で今の宛先を引き直せるよう添える
-  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || line3="${line3%。}。sessionId は ${CLAUDE_CODE_SESSION_ID} です。"
-  prompt="セッション名: $title
-$file を最初に読み、その指示に従って着手してください。
-$line3"
-
   git -C "$main_tree" fetch -q origin main
   local out path
+  # HQ のワークスペースの子として作る。Orca のサイドバーで HQ の下に並び、子は親から HQ を引き直せる。
   # 子を起動する前に .envrc を許可するため、作成と起動を 2 段に分ける。--agent を付けて作ると、
   # 子は create が返る前から走り、最初の Bash が未許可の環境（.envrc の環境変数が欠ける）で動いてしまう
   out=$("$orca" worktree create --name "$name" --repo "path:$main_tree" \
-    --no-parent --base-branch origin/main --setup skip --json)
+    --parent-worktree active --base-branch origin/main --setup skip --comment "未着手" --json)
   path=$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["worktree"]["path"])') \
     || die "worktree の作成結果を読めません: $out"
   # worktree は作れているので、この後の失敗でもパスは記録する。cleanup で片付けられるようにするため
   set_field "$file" worktree "$path"
   echo "WORKTREE=$path"
-  # --setup skip はセットアップのスクリプトを通らず、.envrc が未許可のまま残る。そのままだと .envrc の
-  # 環境変数が読み込まれない。許可は作った直後の 1 回で足りる。.envrc の無いリポジトリでは何もしない
-  # 失敗したときは子を起動せずに止まる。許可を済ませてから agent launch で起動し直せる
+  # --setup skip はセットアップのスクリプトを通らず、.envrc が未許可のまま残る。許可は作った直後の 1 回で足りる。
+  # 失敗したときは子を起動せずに止まる。許可を済ませてから relaunch で起動できる
   if [ -f "$path/.envrc" ]; then
     command -v direnv > /dev/null || die "direnv が見つかりません。$path の .envrc は未許可で、子は起動していません"
     direnv allow "$path" || die "direnv allow に失敗しました。$path の .envrc は未許可で、子は起動していません"
   fi
-  # チャットで立ち上げる。ターミナルの子は、アカウントを切り替えると旧アカウントのまま残って使えなくなる
-  # （../ORCA.md の「切り替えたときの動き」）。チャットの子は切り替え後も続けられた
   local launched
-  launched=$("$orca" agent launch --worktree "path:$path" \
-    --agent claude --surface chat --model "$model" --effort high --prompt "$prompt" --json) \
+  launched=$("$orca" agent launch --worktree "path:$path" --agent claude --surface chat \
+    --model "$model" --effort high --prompt "$(child_prompt "$title" "$file")" --json) \
     || die "子の起動に失敗しました。worktree は作成済みです: $path"
   echo "MODEL=$model EFFORT=high"
-  # チャットを開けないと、Orca はターミナルへ落ちることがある。結果の outcome.kind は、チャットなら
-  # structured。それ以外（読めないときを含む）は、ターミナルで立ち上がったものとして警告する
-  local kind
-  kind=$(printf '%s' "$launched" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["outcome"]["kind"])' 2> /dev/null) || kind=""
-  if [ "$kind" = structured ]; then
-    echo "SURFACE=chat"
-  else
-    echo "SURFACE=terminal (outcome.kind=${kind:-読めません})。チャットで立ち上がっていません。アカウントを切り替えると、この子は旧アカウントのまま使えなくなります" >&2
+  record_launch "$file" "$title" "$launched"
+}
+
+relaunch() {
+  local file model=sonnet path title
+  [ $# -ge 1 ] || die "relaunch <ハンドオフ> [--opus]"
+  file=$(handoff_path "$1"); shift
+  [ "${1:-}" != --opus ] || model=opus
+  path=$(hq_field "$file" worktree)
+  [ -n "$path" ] || die "ハンドオフに worktree: がありません。launch で起動してください"
+  [ -d "$path" ] || die "作業ツリーがありません: $path。../ORCA.md の「作業ツリーが無いとき」を見てください"
+  title=$(hq_field "$file" title)
+  local line4="前のセッションが止まったため、同じ作業ツリーで立ち上げ直しています。git status・git log と PR の状態で、途中までの作業を確かめてから続けてください。"
+  [ -z "$(git -C "$path" status --short)" ] || line4="$line4 作業ツリーには未コミットの変更が残っています。"
+  local launched
+  launched=$("$orca" agent launch --worktree "path:$path" --agent claude --surface chat \
+    --model "$model" --effort high --prompt "$(child_prompt "$title" "$file" "$line4")" --json) \
+    || die "子の起動に失敗しました: $path"
+  echo "MODEL=$model EFFORT=high"
+  record_launch "$file" "$title" "$launched"
+}
+
+mark() {
+  local file state pr path column
+  [ $# -ge 2 ] || die "mark <ハンドオフ> <状態> [<PR 番号>]"
+  file=$(handoff_path "$1"); state=$2; pr=${3:-}
+  path=$(hq_field "$file" worktree)
+  [ -n "$path" ] || die "ハンドオフに worktree: がありません"
+  case "$state" in
+    未着手 | 実行中 | PR\ 待ち | 人の操作待ち) column=in-progress ;;
+    Ready\ 待ち | レビュー中 | マージ待ち) column=in-review ;;
+    *) die "状態は 未着手・実行中・PR 待ち・Ready 待ち・レビュー中・人の操作待ち・マージ待ち のどれかです（現在: $state）" ;;
+  esac
+  local args=(worktree set --worktree "path:$path" --comment "$(hq_field "$file" sid) $state" --workspace-status "$column")
+  case "$state" in 人の操作待ち | マージ待ち) args+=(--unread) ;; *) args+=(--read) ;; esac
+  if [ -n "$pr" ]; then
+    [[ "$pr" =~ ^[0-9]+$ ]] || die "PR 番号は数字で渡してください（現在: $pr）"
+    args+=(--pr "$pr")
   fi
-  # Orca は子を立ち上げた直後に、アカウントの sessions を実ディレクトリへ作り直すことがある。
-  # そのままだと HQ と子が互いの ListAgents に出ない。失敗しても起動は済んでいるので、知らせるだけにする
-  hq_relink_sessions || echo "LINK の掛け直しに失敗しました。../ORCA.md の「アカウントを切り替える」を見てください" >&2
+  "$orca" "${args[@]}" --json > /dev/null || die "カードを書き換えられませんでした: $path"
+  echo "MARKED=$(basename "$file") $state"
 }
 
 cleanup() {
@@ -215,7 +264,13 @@ cleanup() {
 
 cmd=${1:-}; shift || true
 case "$cmd" in
-  launch) launch "$@" ;;
+  launch | relaunch)
+    [ -n "${ORCA_AGENT_SESSION_ID:-}" ] || die "ORCA_AGENT_SESSION_ID が空です。HQ は Orca のチャットで動かしてください"
+    "$cmd" "$@"
+    ;;
+  status) exec python3 "$(dirname "$0")/orca_state.py" status "$HQ_STORE" ;;
+  find-hq) exec python3 "$(dirname "$0")/orca_state.py" find-hq "$@" ;;
+  mark) mark "$@" ;;
   cleanup) cleanup "$@" ;;
-  *) die "サブコマンドは launch か cleanup です" ;;
+  *) die "サブコマンドは launch・relaunch・status・mark・find-hq・cleanup のどれかです" ;;
 esac
