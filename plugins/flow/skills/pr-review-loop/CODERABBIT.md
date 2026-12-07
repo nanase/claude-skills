@@ -7,7 +7,7 @@
 - review 本文には複数の `<details>` が畳まれる（`Nitpick comments (N)`・`Outside diff range comments (N)`・`Additional comments` など）
   - `read-reviews.sh` の出力にそのまま含まれるので、タイトル別にすべて開いて読む
 - `Outside diff range comments` を特に取りこぼしやすい
-  - diff 外の行への指摘なので区画 2（インライン）に出ず、区画 1（review 本文）の畳みの中だけに在る
+  - diff 外の行への指摘なので区画 2（インライン）に出ず、区画 1（review 本文）の畳みの中だけにある
   - nitpick とは別枠で対応を要する指摘を含むので、nitpick と同じ軽さで流さない
   - 目視・インラインだけ見ると構造的に取りこぼす
     - `scripts/pr-findings.sh` で機械的に列挙し、未対応 0 件を確認する
@@ -15,25 +15,29 @@
   - 畳み形式は `<summary>⚠️ Outside diff range comments (N)</summary>` で始まり、対象ファイルごとに `<summary>パス (N)</summary>` でまとめる
   - 太字形式は「インラインに出せない」旨の `[!CAUTION]` に続き、引用ブロックの中の `> **⚠️ Outside diff range comments (N)**` で始まる
     - ファイルのまとめ役が無く、パスは項目ごとの `<summary>` 末尾の `<code>パス:行</code>` に入る
-    - 項目の先頭行が `` `パス:行` `` だけで、観点・重大度が次の行に続くこともある。このとき `<summary>` 末尾の `<code>` はファイル名だけになる
+    - 項目の先頭行が `` `パス:行` `` だけで、観点・重大度が次の行に続くこともある
+      - このとき `<summary>` 末尾の `<code>` はファイル名だけになる
   - 観点・重大度の行の強調も 2 形式ある
-    - 斜体は `_観点_ | _重大度_`、太字は `**観点** | **重大度** | **工数**` である。太字の形では `<summary>` の強調も `<em>` から `<strong>` に変わる
+    - 斜体は `_観点_ | _重大度_`、太字は `**観点** | **重大度** | **工数**` である
+    - 太字の形では `<summary>` の強調も `<em>` から `<strong>` に変わる
     - 畳み形式の Nitpick も、観点の行だけ太字になることがある
-  - 件数の書き方も 2 形式ある。`(N)` と、`Nitpick comments: N`・`パス: N` である
-  - アイコンの書き方も 2 形式ある。絵文字（`🧹 Nitpick comments`）と `<picture>` タグである
+  - 件数の書き方も、`(N)` と、`Nitpick comments: N`・`パス: N` の 2 形式ある
+  - アイコンの書き方も、絵文字（`🧹 Nitpick comments`）と `<picture>` タグの 2 形式ある
     - `<picture>` の形は見出しに絵文字が無く、観点の行は `**<picture>…</picture> Trivial** · **観点** · **工数**` になる
     - 区切りは `|` から `·` に変わる
     - 重大度は、絵文字付きで 2 番目の項目から、語だけで先頭の項目に変わる
   - 差分の外の指摘が、`## Follow-up Comments`（件数なし）の下に出る形もある
     - 項目ごとの `<summary>` に `outside-diff` のバッジ画像が付き、項目の先頭行は `` `行`: **重大度** · **観点** · **工数** `` である
     - ファイルと行は、項目の中の修正指示の欄（`<!-- ai-agent-prompt:start -->` 〜 `end`）の「Review comment at @パス at line N:」か「Review comment at @パス around lines A - B:」に書かれる
-    - この文は幅に合わせて折り返される。パスと行番号が別の行に分かれることがある
-  - 表示の書式は予告なく、短い間に何度も変わる。見出しで節を探す読み方は、変わるたびに取りこぼし、指摘が残っていても未対応 0 件と数えた
+    - この文は幅に合わせて折り返され、パスと行番号が別の行に分かれることがある
+  - 表示の書式は予告なく、短い間に何度も変わる
+    - 見出しで節を探す読み方は、変わるたびに取りこぼし、指摘が残っていても未対応 0 件と数えた
   - そのため `pr_findings.py` は、見出しではなく、指摘ごとの印 `<!-- cr-comment:v1:HASH -->` を数える
-    - 印は本文のどこにあっても 1 件の指摘である。節の見出しは、Outside diff・Nitpick・Follow-up の分類を付けるためだけに使う
-    - 「Additional comments」の `LGTM!` の項目にも印が付く。これは指摘ではないので数えない
+    - 印は本文のどこにあっても 1 件の指摘である
+    - 節の見出しは、Outside diff・Nitpick・Follow-up の分類を付けるためだけに使う
+    - 「Additional comments」の `LGTM!` の項目にも印が付くが、指摘ではないので数えない
   - 読めないときは、0 件と言わずに終了 4 で止まる
-    - レビュー本文ごとに、拾えた印の数を別の数と突き合わせる。合わなければ「読めない指摘がある」と出す
+    - レビュー本文ごとに、拾えた印の数を別の数と突き合わせ、合わなければ「読めない指摘がある」と出す
     - 突き合わせに使える数は、修正指示の欄の数・見出しの `(N)` の件数・印が 0 件なのに指摘の構造があること、の 3 つである
     - 見出しの `(N)` は、Outside diff・Nitpick・Additional comments の 3 つで突き合わせる
       - Additional comments には、`Unverified finding` の付いた指摘のように、印も修正指示の欄も持たない項目が入ることがある。件数だけが、その存在を示す
@@ -49,11 +53,14 @@
 - 指摘 0 件のときは review 本文自体を作らない
   - `gh api .../pulls/{n}/reviews` の件数だけを「レビュー済みか」の判定に使うと、投稿済みでも 0 件のまま待ち続ける
   - `read-reviews.sh` の区画 0 に出す CodeRabbit の check run（`gh pr checks` の CodeRabbit 行と同じ情報源）を合わせて見る
-  - `status` が `queued` / `in_progress` の間はレビュー中。draft の間の `skipped` も、Ready 化の後の新しい check run を待つ
+  - `status` が `queued` / `in_progress` の間はレビュー中
+  - draft の間の `skipped` も、Ready 化の後の新しい check run を待つ
   - `completed` / `success` になれば review 本文が無くても指摘 0 件のレビュー済みとして扱う
   - それ以外の `completed`（`failure`・`cancelled` など）や check run なしは、review 本文が無くても「完了」の根拠にせず要確認へ回す（正常終了の保証が無いため）
-  - CodeRabbit は、結果の出し先をコミットステータスから check run へ移した。コミットステータスの API（`commits/{sha}/statuses`）だけを読むと、レビュー済みでも「なし」と出る
-  - どちらに出るかは PR ではなく、HEAD のコミットを push した時期で決まる。読み替えは次の節に従う
+  - CodeRabbit は、結果の出し先をコミットステータスから check run へ移した
+    - コミットステータスの API（`commits/{sha}/statuses`）だけを読むと、レビュー済みでも「なし」と出る
+  - どちらに出るかは PR ではなく、HEAD のコミットを push した時期で決まる
+  - 読み替えは次の節に従う
 
 ## HEAD へのレビューが済んだかの見分け方
 
@@ -61,7 +68,9 @@ CodeRabbit は指摘 0 件のとき review 本文を作らないので、`read-r
 
 - 待ち（[SKILL.md](SKILL.md) の「待機中」）
   - check run が `queued` / `in_progress`、またはコミットステータスが `pending`
-  - Ready 化の直後で、最新がまだ draft の間の結果のとき。check run の `completed` / `skipped`、コミットステータスの `success` で説明が `Review skipped: draft pull request` のものが当たる。Ready 化の後に新しい結果が出るので、それを待つ
+  - Ready 化の直後で、最新がまだ draft の間の結果のとき
+    - check run の `completed` / `skipped`、コミットステータスの `success` で説明が `Review skipped: draft pull request` のものが当たる
+    - Ready 化の後に新しい結果が出るので、それを待つ
   - 数巡待っても新しい結果が出ないときは、下の「それ以外の理由で数巡待っても走らない」に従う
 - 済み
   - check run が `completed` / `success`、またはコミットステータスが `success` で説明が `Review completed`
@@ -120,7 +129,7 @@ CodeRabbit は指摘 0 件のとき review 本文を作らないので、`read-r
   - 手順は次の「レート制限」節に従う
   - 分数が明記されているので、根拠なく数巡待つ必要はない
 - それ以外の理由で数巡待っても走らない
-  - 上記いずれのメッセージも出ないまま、障害などで理由不明に HEAD へのレビューが付かないとき
+  - 上記いずれのメッセージも出ないまま、障害などで理由が分からないまま HEAD へのレビューが付かないとき
   - 促しても来なければ、判定表「完了」が前提とする HEAD レビューの例外として、push 前の自己レビューと CI（未対応の指摘なし・全て成功・マージ可能）を根拠に完了してよい
 
 ## レート制限（Review limit reached）
@@ -143,12 +152,14 @@ CodeRabbit の 1 時間あたりのレビュー回数制限に当たると、サ
 `ready` と `waiting` には、制限を何で見つけたか（`DETECTED_BY`）と、解除時刻の根拠（`BASIS`）が付く。
 
 - `DETECTED_BY=marker`
-  - CodeRabbit が埋め込む印で見つけた。通常はこちらである
+  - CodeRabbit が埋め込む印で見つけた
+  - 通常はこちらである
 - `DETECTED_BY=heading`
   - 印が無く、「Review limit reached」の見出しで見つけた
   - 印の付け方が変わった疑いがあるので、待機とあわせて人へ知らせる
 - `BASIS=displayed`
-  - 表示された分数 `MINUTES` から計算した。切り捨ての誤差を吸収する数分の余裕を、`DEADLINE`・`REMAINING_SECONDS` に反映済みである
+  - 表示された分数 `MINUTES` から計算した
+  - 切り捨ての誤差を吸収する数分の余裕を、`DEADLINE`・`REMAINING_SECONDS` に反映済みである
 - `BASIS=default`
   - 分数を読めず（`MINUTES=unknown`）、既定の待ち時間 60 分で解除時刻を計算した
   - 文面が変わった疑いがあるので、待機とあわせて人へ知らせる
@@ -158,8 +169,9 @@ CodeRabbit の 1 時間あたりのレビュー回数制限に当たると、サ
 `STATUS=waiting` の間の待ち方と、`STATUS=ready` になってからの動きは次のとおり。
 
 - `REMAINING_SECONDS` だけ `ScheduleWakeup` で待つ
-  - 1 回の delaySeconds は 3300 秒までにする。残り時間がそれを超える場合は 3300 秒で一旦起き、`rate-limit-status.sh` を再実行して残り時間を計算し直す
+  - 1 回の delaySeconds は 3300 秒までにする
     - 起床は頼んだ時刻より遅れることがあり、3600 秒ではプロンプトキャッシュの有効期限（1 時間）を過ぎて起きうるため
+    - 残り時間がそれを超える場合は 3300 秒で一旦起き、`rate-limit-status.sh` を再実行して残り時間を計算し直す
   - この中間ウェイクは `noop: true` にする
   - この待機は SKILL.md の判定表の「待機中」に当たるが、通常のポーリング間隔（360/330/240 秒）ではなく解除時刻ベースで待つ
 - 解除時刻を過ぎたら PR コメントとして `@coderabbitai review` を送り、レビューを依頼する

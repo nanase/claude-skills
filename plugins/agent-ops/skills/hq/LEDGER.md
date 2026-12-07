@@ -4,7 +4,7 @@
 
 台帳は [HANDOFF_STORE.md](HANDOFF_STORE.md) と同じ `.claude/handoff/` の下にあり、git の管理外である。HQ を立て直しても、台帳を読めば続きから進められる。操作は `scripts/ledger.sh` に任せ、ファイルを手で書き換えない。使い方はスクリプトの冒頭にある。
 
-スクリプトは Linux で動く前提である。プロセスの生死を `/proc` で見て、Claude Code がセッションごとに置く登録簿（`~/.claude/sessions`）を読み、`flock`・`jq` を使う。これらが無い環境では台帳と見張りを使わず、人と子からの「打った」「マージした」の連絡で進める。
+スクリプトは Linux と macOS で動く。`bash`・`jq`・`gh` を使い、プロセスの生死は Linux では `/proc`、macOS では `ps` で見る。Windows では動かないので、台帳と見張りを使わず、人と子からの「打った」「マージした」の連絡で進める。
 
 ## 通し番号
 
@@ -25,7 +25,7 @@
 
 子から届いた報告・質問・申請のうち、人に見てほしいものを R として台帳へ足す。詳細はチャットへ出さず、台帳に書く。
 
-- R にするのは、人の判断・確認が要るもの、人が知らないと困るもの
+- R にするのは、人の判断・確認が必要なもの、人が知らないと困るもの
   - HQ がその場で片付けたものは R にしない。Ready の許可・見送り、レート制限の待ちが該当する
   - 片付いたものは一覧に出ないため、R にしても人の目に触れない
 - 詳細は `ledger.sh add R <S番号> <見出し>` の標準入力へ渡す
@@ -75,8 +75,8 @@
 | 出力 | 扱い |
 | --- | --- |
 | `EVENT=U3 EXIT=0` | 依頼元の子へ、U3 が終わったことと再開してよいことを送る。`set U3 done` |
-| `EVENT=U3 EXIT=<0 以外>` | `LOG=` のログを読んで原因を確かめる。`set U3 done` としたうえで、打ち直してもらうなら新しい U を振る。人の判断が要るなら R にする |
-| `EVENT=merge-103 STATE=MERGED` | 担当の子へマージを伝え、Ready の枠を配り直す（[SKILL.md](SKILL.md)「レビュー枠を配る」）。`set merge-103 done` |
+| `EVENT=U3 EXIT=<0 以外>` | `LOG=` のログを読んで原因を確かめる。`set U3 done` としたうえで、打ち直してもらうなら新しい U を振る。人の判断が必要なら R にする |
+| `EVENT=merge-103 STATE=MERGED` | 担当の子へマージを伝え、Ready の枠を配り直す（[PR_FLOW.md](PR_FLOW.md) の「レビュー枠を配る」）。`set merge-103 done` |
 | `EVENT=merge-103 STATE=CLOSED` | マージされずに閉じた。担当の子へ伝えて止まるよう頼み、R にする。`set merge-103 done` |
 | `EVENT=close-42 STATE=CLOSED` | 関係する子がいれば伝える。進捗率を出し直す。`set close-42 done` |
 | `EVENT=cleanup-S9 SESSION=gone` | `ListAgents` からそのセッションが消えたことを確かめる。消えていれば `set cleanup-S9 done` とし、ハンドオフを片付ける（[HANDOFF_STORE.md](HANDOFF_STORE.md)） |
@@ -92,7 +92,7 @@
 
 ## HQ を開き直したとき
 
-`ListAgents` の自分の宛先が変わったと気付いたら、ほかの作業より先に `watch.sh --status` を見る。`WATCH=stopped` なら張り直す。
+自分の宛先が変わったと気付いたら（Orca では `orca.sh status` の `HQ_CHANGED=yes`）、ほかの作業より先に `watch.sh --status` を見る。`WATCH=stopped` なら張り直す。
 
 - 開き直す前の見張りは、持ち主のセッションが消えて終わる。終わるまでの間は `WATCH=running` が返る
 - `WATCH=running` が返ったら、1 分待ってから `--status` を一度だけ見直す。`WATCH=stopped` なら張り直し、`WATCH=running` が続くなら張らない

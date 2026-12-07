@@ -46,12 +46,11 @@ next_id() {
   local kind=$1 file n
   [[ "$kind" =~ ^[RUS]$ ]] || die "番号の種類は R・U・S のどれかです（現在: $kind）"
   file="$HQ_STORE/counters/$kind"
-  exec 9>"$HQ_STORE/counters/.lock"
-  flock 9
+  hq_lock "$HQ_STORE/counters/.lock.d" --wait
   n=$(cat "$file" 2>/dev/null || echo 0)
   n=$((n + 1))
   echo "$n" > "$file"
-  exec 9>&-
+  hq_unlock "$HQ_STORE/counters/.lock.d"
   printf '%s%s\n' "$kind" "$n"
 }
 

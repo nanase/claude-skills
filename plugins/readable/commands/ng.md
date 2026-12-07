@@ -6,7 +6,7 @@ allowed-tools: Bash(bash:*)
 
 `$ARGUMENTS` を、このプロジェクトで使わない語として記録する。
 
-追記は `${CLAUDE_PLUGIN_ROOT}/scripts/ng-add.sh` に TSV を標準入力で渡して行う。1 行が 1 語で、列は 語・言い換え・文脈 とする。
+追記は `${CLAUDE_PLUGIN_ROOT}/scripts/ng-add.sh` に TSV を標準入力で渡して行う。1 行が 1 語で、列は「語・言い換え・文脈」とする。
 
 ## 守ること
 
