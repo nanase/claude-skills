@@ -31,6 +31,8 @@ def _digest(data: bytes) -> str:
 
 
 def snapshot(repo: Path) -> dict[str, str]:
+    # サブフォルダから呼ばれても、作業ツリー全体を見る
+    repo = Path(os.fsdecode(_git(repo, "rev-parse", "--show-toplevel").rstrip(b"\r\n")))
     try:
         head = _git(repo, "rev-parse", "--verify", "HEAD").decode("ascii").strip()
     except TreeStateError as e:

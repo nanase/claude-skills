@@ -80,6 +80,17 @@ class SnapshotTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-am", "next")
         self.assertEqual(self.changed(before), ["head"])
 
+    def test_snapshot_from_subdirectory_sees_whole_tree(self) -> None:
+        sub = self.repo / "sub"
+        sub.mkdir()
+        (sub / "keep.txt").write_bytes(b"x\n")
+        before = tree_state.snapshot(sub)
+        (self.repo / "root_new.txt").write_bytes(b"one\n")
+        before2 = tree_state.snapshot(sub)
+        (self.repo / "root_new.txt").write_bytes(b"two\n")
+        self.assertNotEqual(before, before2)
+        self.assertEqual(tree_state.changed_keys(before2, tree_state.snapshot(sub)), ["untracked"])
+
     def test_ignored_file_is_not_seen(self) -> None:
         (self.repo / ".gitignore").write_bytes(b"*.log\n")
         git(self.repo, "add", ".gitignore")
