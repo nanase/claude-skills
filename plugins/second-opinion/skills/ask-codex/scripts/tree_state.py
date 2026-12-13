@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -34,6 +35,23 @@ def toplevel(path: Path) -> Path:
     return Path(os.fsdecode(_git(path, "rev-parse", "--show-toplevel").rstrip(b"\r\n")))
 
 
+def _entry_digest(path: Path) -> str:
+    """追跡していないファイル 1 つのハッシュ。リンクは先を読まずリンクの中身を、ファイルは分割して読む。"""
+    try:
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            return "link:" + _digest(os.fsencode(os.readlink(path)))
+        if not stat.S_ISREG(mode):
+            raise TreeStateError(f"通常のファイルでもリンクでもないため比べられません: {path}")
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return "file:" + h.hexdigest()
+    except OSError as e:
+        raise TreeStateError(f"追跡していないファイルを読めません: {path}: {e}") from e
+
+
 def snapshot(repo: Path) -> dict[str, str]:
     # サブフォルダから呼ばれても、作業ツリー全体を見る
     repo = toplevel(repo)
@@ -45,11 +63,7 @@ def snapshot(repo: Path) -> dict[str, str]:
     for raw in _git(repo, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0"):
         if not raw:
             continue
-        try:
-            content = (repo / os.fsdecode(raw)).read_bytes()
-        except OSError as e:
-            raise TreeStateError(f"追跡していないファイルを読めません: {os.fsdecode(raw)}: {e}") from e
-        untracked.update(raw + b"\0" + _digest(content).encode("ascii") + b"\0")
+        untracked.update(raw + b"\0" + _entry_digest(repo / os.fsdecode(raw)).encode("ascii") + b"\0")
     return {
         "head": head,
         "status": _digest(_git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")),

@@ -11,7 +11,17 @@ from typing import Mapping, Sequence
 
 
 class OrcaError(Exception):
-    """Orca CLI が失敗した、または予期しない形を返した。"""
+    """Orca CLI が失敗した、または予期しない形を返した。読めた応答があれば doc に持つ。"""
+
+    def __init__(self, message: str, doc: dict | None = None) -> None:
+        super().__init__(message)
+        self.doc = doc
+        err = doc.get("error") if isinstance(doc, dict) else None
+        self.code = err.get("code") if isinstance(err, dict) else None
+
+
+class OrcaTimeout(OrcaError):
+    """Orca CLI が時間内に戻らなかった。"""
 
 
 @dataclass(frozen=True)
@@ -37,25 +47,51 @@ def resolve_cli(env: Mapping[str, str]) -> str | None:
     return env.get("ORCA_CLI_COMMAND") or None
 
 
-def run_json(cli: str | Sequence[str], args: Sequence[str]) -> dict:
+def run_json(cli: str | Sequence[str], args: Sequence[str], timeout: float | None = None) -> dict:
     argv = [cli] if isinstance(cli, str) else list(cli)
     try:
-        proc = subprocess.run([*argv, *args, "--json"], capture_output=True, shell=False)
+        proc = subprocess.run([*argv, *args, "--json"], capture_output=True, shell=False, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise OrcaTimeout(f"Orca CLI が {timeout} 秒で戻りませんでした: {' '.join(args[:2])}") from e
     except OSError as e:
         raise OrcaError(f"Orca CLI を起動できません: {e}") from e
-    text = proc.stdout.decode("utf-8", errors="replace")
+    try:
+        text = proc.stdout.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise OrcaError(f"UTF-8 でない出力（終了 {proc.returncode}）") from e
     try:
         doc = json.loads(text)
     except json.JSONDecodeError as e:
         head = text.strip()[:200] or proc.stderr.decode("utf-8", errors="replace").strip()[:200]
         raise OrcaError(f"JSON でない出力（終了 {proc.returncode}）: {head}") from e
-    # agent wait は timed_out で終了 2 を返すが、JSON は ok: true である。終了コードでなく ok で見る。
     if not isinstance(doc, dict) or doc.get("ok") is not True:
         err = doc.get("error") if isinstance(doc, dict) else None
         if isinstance(err, dict):
-            raise OrcaError(f"{err.get('code')}: {err.get('message')}")
-        raise OrcaError(f"ok でない応答（終了 {proc.returncode}）")
+            raise OrcaError(f"{err.get('code')}: {err.get('message')}", doc)
+        raise OrcaError(f"ok でない応答（終了 {proc.returncode}）", doc if isinstance(doc, dict) else None)
+    # 確かめた例外は agent wait の timed_out（終了 2、ok: true）だけである。ほかの食い違いは失敗とみなす。
+    if proc.returncode != 0 and not (list(args[:2]) == ["agent", "wait"] and proc.returncode == 2):
+        raise OrcaError(f"ok なのに終了 {proc.returncode}: {' '.join(args[:2])}", doc)
     return doc
+
+
+def retry_id(error: OrcaError, key: str) -> str | None:
+    """失敗の応答の中から、やり直しに使う ID（requestId・operationId）を探す。"""
+
+    def walk(node: object) -> str | None:
+        if isinstance(node, dict):
+            value = node.get(key)
+            if isinstance(value, str) and value:
+                return value
+            node = list(node.values())
+        if isinstance(node, list):
+            for child in node:
+                found = walk(child)
+                if found:
+                    return found
+        return None
+
+    return walk(error.doc)
 
 
 def _result(doc: dict) -> dict:

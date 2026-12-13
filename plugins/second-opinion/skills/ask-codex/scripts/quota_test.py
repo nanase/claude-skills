@@ -58,6 +58,14 @@ class JudgeTest(unittest.TestCase):
     def test_reason_names_the_window(self) -> None:
         self.assertIn("週", quota.judge(codex(0, 90), 80)[1])
 
+    def test_exhausted_wins_over_missing_window(self) -> None:
+        c = codex(0, 95)
+        del c["session"]
+        self.assertEqual(quota.judge(c, 80)[0], quota.EXHAUSTED)
+
+    def test_negative_percent_is_unknown(self) -> None:
+        self.assertEqual(quota.judge(codex(-1, 0), 80)[0], quota.UNKNOWN)
+
     def test_max_percent_env(self) -> None:
         self.assertEqual(quota.max_percent({}), 80)
         self.assertEqual(quota.max_percent({"SECOND_OPINION_CODEX_MAX_PERCENT": "60"}), 60)
@@ -80,6 +88,11 @@ class FormatTest(unittest.TestCase):
         self.assertIn("CODEX_STATE=unknown", lines)
         self.assertIn("CODEX_SESSION_USED=-", lines)
         self.assertIn("CLAUDE_SESSION_RESETS=-", lines)
+
+    def test_bad_resets_at_prints_dash(self) -> None:
+        rl = self.rate_limits()
+        rl["codex"]["session"]["resetsAt"] = 10 ** 20
+        self.assertIn("CODEX_SESSION_RESETS=-", quota.format_lines(rl, 80, tz=JST))
 
     def test_values_have_no_newline(self) -> None:
         rl = self.rate_limits()

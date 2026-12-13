@@ -4,6 +4,7 @@
 `python3 tree_state_test.py` で走る（Windows では python）。標準ライブラリと git を使い、CI には載せていない。
 各テストは一時フォルダに git のリポジトリを作って行う。
 """
+import os
 import subprocess
 import sys
 import tempfile
@@ -90,6 +91,31 @@ class SnapshotTest(unittest.TestCase):
         (self.repo / "root_new.txt").write_bytes(b"two\n")
         self.assertNotEqual(before, before2)
         self.assertEqual(tree_state.changed_keys(before2, tree_state.snapshot(sub)), ["untracked"])
+
+    def symlink(self, target: str, link: Path) -> None:
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"シンボリックリンクを作れない環境: {e}")
+
+    def test_symlink_retarget_is_detected(self) -> None:
+        (self.repo / "t1.txt").write_bytes(b"same\n")
+        (self.repo / "t2.txt").write_bytes(b"same\n")
+        self.symlink("t1.txt", self.repo / "link")
+        before = tree_state.snapshot(self.repo)
+        (self.repo / "link").unlink()
+        self.symlink("t2.txt", self.repo / "link")
+        self.assertIn("untracked", self.changed(before))
+
+    def test_broken_symlink_does_not_raise(self) -> None:
+        self.symlink("no-such-file", self.repo / "broken")
+        self.assertEqual(self.changed(tree_state.snapshot(self.repo)), [])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "名前付きパイプの無い環境")
+    def test_fifo_raises(self) -> None:
+        os.mkfifo(self.repo / "pipe")
+        with self.assertRaises(tree_state.TreeStateError):
+            tree_state.snapshot(self.repo)
 
     def test_ignored_file_is_not_seen(self) -> None:
         (self.repo / ".gitignore").write_bytes(b"*.log\n")

@@ -119,7 +119,11 @@ class RunJsonTest(unittest.TestCase):
 
     def test_run_json_keeps_ok_doc_on_nonzero_exit(self) -> None:
         # agent wait は timed_out で終了コード 2 を返すが、JSON は ok: true である
-        doc = self.run_fake((DATA / "wait_timed_out.json").read_text(encoding="utf-8"), code=2)
+        fake = FakeCli((DATA / "wait_timed_out.json").read_text(encoding="utf-8"), code=2)
+        try:
+            doc = orca_cli.run_json(fake.argv, ["agent", "wait", "r-1", "--timeout", "1"])
+        finally:
+            fake.close()
         self.assertEqual(doc["result"]["status"], "timed_out")
 
     def test_run_json_non_json_is_unexpected(self) -> None:
@@ -130,6 +134,48 @@ class RunJsonTest(unittest.TestCase):
         with self.assertRaises(orca_cli.OrcaError) as ctx:
             self.run_fake((DATA / "error.json").read_text(encoding="utf-8"), code=1)
         self.assertIn("invalid_argument", str(ctx.exception))
+
+    def test_run_json_rejects_nonzero_exit_outside_wait(self) -> None:
+        # ok: true でも、agent wait の timed_out（終了 2）以外の 0 でない終了は失敗とみなす
+        fake = FakeCli((DATA / "installed.json").read_text(encoding="utf-8"), code=1)
+        try:
+            with self.assertRaises(orca_cli.OrcaError):
+                orca_cli.run_json(fake.argv, ["agent", "installed"])
+        finally:
+            fake.close()
+
+    def test_run_json_invalid_utf8_is_error(self) -> None:
+        fake = FakeCli("", 0)
+        try:
+            Path(fake.tmp.name, "out.txt").write_bytes(b'{"ok": true, "result": {"x": "' + b"\xff" + b'"}}')
+            with self.assertRaises(orca_cli.OrcaError):
+                orca_cli.run_json(fake.argv, ["agent", "list"])
+        finally:
+            fake.close()
+
+    def test_error_keeps_doc(self) -> None:
+        with self.assertRaises(orca_cli.OrcaError) as ctx:
+            self.run_fake((DATA / "error.json").read_text(encoding="utf-8"), code=1)
+        self.assertEqual(ctx.exception.code, "invalid_argument")
+        self.assertEqual(ctx.exception.doc["error"]["code"], "invalid_argument")
+
+    def test_run_json_timeout(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            script = Path(tmp.name) / "slow.py"
+            script.write_text("import time\ntime.sleep(5)\n", encoding="utf-8")
+            with self.assertRaises(orca_cli.OrcaTimeout):
+                orca_cli.run_json([sys.executable, str(script)], ["agent", "wait"], timeout=0.5)
+        finally:
+            tmp.cleanup()
+
+    def test_retry_id_found_in_error(self) -> None:
+        err = orca_cli.OrcaError("lost", doc={"ok": False, "error": {"code": "x", "data": {"requestId": "r-1"}}})
+        self.assertEqual(orca_cli.retry_id(err, "requestId"), "r-1")
+        self.assertIsNone(orca_cli.retry_id(orca_cli.OrcaError("lost"), "requestId"))
+
+    def test_find_reply_empty_body_is_empty_string(self) -> None:
+        self.assertEqual(orca_cli.find_reply(read_doc("\nSO-abc123"), "SO-abc123"), "")
 
     def test_run_json_missing_cli(self) -> None:
         with self.assertRaises(orca_cli.OrcaError):

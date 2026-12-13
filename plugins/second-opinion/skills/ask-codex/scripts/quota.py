@@ -29,7 +29,8 @@ def _used(window: object) -> int | float | None:
     if not isinstance(window, dict):
         return None
     used = window.get("usedPercent")
-    return used if isinstance(used, (int, float)) and not isinstance(used, bool) else None
+    ok = isinstance(used, (int, float)) and not isinstance(used, bool) and used >= 0
+    return used if ok else None
 
 
 def judge(codex: dict | None, limit: int) -> tuple[str, str]:
@@ -38,21 +39,28 @@ def judge(codex: dict | None, limit: int) -> tuple[str, str]:
         return UNKNOWN, "Codex の使用率を取得できませんでした"
     if codex.get("status") != "ok" or codex.get("error"):
         return UNKNOWN, f"Codex の使用率を取得できませんでした（status={codex.get('status')}）"
+    # 読めた枠のどれかが上限に達していれば、ほかの枠が欠けていても枠不足を優先する
+    missing = []
     for key, _, label in WINDOWS:
         used = _used(codex.get(key))
         if used is None:
-            return UNKNOWN, f"Codex の{label}の使用率がありません"
-        if used >= limit:
+            missing.append(label)
+        elif used >= limit:
             return EXHAUSTED, f"Codex の{label}が {used}% で、上限の {limit}% に達しています"
+    if missing:
+        return UNKNOWN, f"Codex の{'・'.join(missing)}の使用率がありません"
     return USABLE, "Codex の枠に余裕があります"
 
 
 def _resets(window: object, tz: tzinfo | None) -> str:
     if not isinstance(window, dict) or not isinstance(window.get("resetsAt"), (int, float)):
         return "-"
-    when = datetime.fromtimestamp(window["resetsAt"] / 1000, tz=tz)
-    if tz is None:
-        when = when.astimezone()
+    try:
+        when = datetime.fromtimestamp(window["resetsAt"] / 1000, tz=tz)
+        if tz is None:
+            when = when.astimezone()
+    except (OverflowError, OSError, ValueError):
+        return "-"
     return when.strftime("%Y-%m-%d %H:%M")
 
 
