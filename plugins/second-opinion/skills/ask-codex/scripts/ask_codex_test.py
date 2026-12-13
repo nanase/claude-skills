@@ -7,6 +7,7 @@ Orca CLI は偽物に差し替え、testdata/ の応答を返す。作業ツリ�
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -284,6 +285,30 @@ class AskTest(unittest.TestCase):
             return load("wait_refused.json")
 
         self.assertEqual(self.ask(happy(agent_wait=[writes]))[0], ask_codex.EXIT_CHANGED)
+
+    # 控えの置き場
+
+    def test_state_dirs_are_fresh_per_request(self) -> None:
+        _, first = self.ask(happy())
+        _, second = self.ask(happy())
+        a, b = Path(first["STATE_FILE"]).parent, Path(second["STATE_FILE"]).parent
+        self.assertNotEqual(a, b)
+        self.assertNotIn(first["MARKER"], a.name)  # 目印から置き場の名前を推測できない
+        if os.name == "posix":
+            self.assertEqual(a.stat().st_mode & 0o777, 0o700)
+
+    def test_default_state_root_is_mkdtemp_in_tempdir(self) -> None:
+        env = {"ORCA_CLI_COMMAND": "orca"}
+        old = tempfile.tempdir
+        tempfile.tempdir = str(self.state_dir)
+        self.state_dir.mkdir()
+        try:
+            _, lines = self.ask(happy(), env=env)
+        finally:
+            tempfile.tempdir = old
+        parent = Path(lines["STATE_FILE"]).parent
+        self.assertEqual(parent.parent, self.state_dir)
+        self.assertTrue(parent.name.startswith("second-opinion-"))
 
     # 依頼文
 

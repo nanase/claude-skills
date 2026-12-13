@@ -27,7 +27,7 @@ MODEL・EFFORT を出す。返事の本文は標準出力に出さず、REPLY_FI
 環境変数:
   ORCA_CLI_COMMAND                  Orca が設定する CLI のパス。無ければ Orca の外とみなす
   SECOND_OPINION_CODEX_MAX_PERCENT  Codex を使わない使用率の境目（既定 80。これ以上なら枠不足）
-  SECOND_OPINION_STATE_DIR          控えと返事の置き場（既定は一時フォルダの second-opinion）
+  SECOND_OPINION_STATE_DIR          控えと返事の置き場を作る親（既定は一時フォルダ）。依頼ごとに second-opinion-<乱数> を作る
 
 依頼文の先頭には、リポジトリを書き換えないこと・返事の最後の行に目印を書くことを足して送る。
 8000 文字を超える依頼文は、控えの置き場に BOM 付きの UTF-8 で書き、そのパスを読ませる。
@@ -107,9 +107,13 @@ def _session_ref(session_id: str) -> str:
     return session_id if session_id.startswith(prefix) else prefix + session_id
 
 
-def _state_root(env: Mapping[str, str]) -> Path:
+def _new_state_dir(env: Mapping[str, str]) -> Path:
+    # 共有の一時フォルダに決まった名前で作ると、ほかの利用者が先に置いたフォルダやリンクへ書きうる。
+    # 依頼ごとに mkdtemp で、名前を推測できず本人だけが読み書きできるフォルダを作る。
     custom = env.get("SECOND_OPINION_STATE_DIR")
-    return Path(custom) if custom else Path(tempfile.gettempdir()) / "second-opinion"
+    if custom:
+        Path(custom).mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix="second-opinion-", dir=custom or None))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -235,8 +239,7 @@ def _ask(args: argparse.Namespace, env: Mapping[str, str], orca: Orca | None, no
         _emit("EFFORT", args.effort)
 
         marker = f"SO-{uuid.uuid4().hex[:12]}"
-        state_dir = _state_root(env) / marker
-        state_dir.mkdir(parents=True, exist_ok=True)
+        state_dir = _new_state_dir(env)
         rules = RULES.format(marker=marker)
         text = rules + "\n" + body
         if len(text) > LONG_PROMPT:
