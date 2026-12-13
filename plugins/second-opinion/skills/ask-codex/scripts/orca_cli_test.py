@@ -106,13 +106,31 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(orca_cli.has_codex(load("installed.json")))
         self.assertFalse(orca_cli.has_codex({"ok": True, "result": {"agents": [{"id": "claude"}]}}))
 
-    def test_codex_chat_in(self) -> None:
+    def test_codex_chat_path(self) -> None:
         doc = load("agent_list.json")
-        self.assertTrue(orca_cli.codex_chat_in(doc, "44444444-4444-4444-8444-444444444444"))
-        self.assertTrue(orca_cli.codex_chat_in(doc, "orca_session_id:44444444-4444-4444-8444-444444444444"))
-        self.assertFalse(orca_cli.codex_chat_in(doc, "55555555-5555-4555-8555-555555555555"))  # Claude
-        self.assertFalse(orca_cli.codex_chat_in(doc, "66666666-6666-4666-8666-666666666666"))  # ターミナル
-        self.assertFalse(orca_cli.codex_chat_in(doc, "no-such-id"))
+        self.assertEqual(orca_cli.codex_chat_path(doc, "44444444-4444-4444-8444-444444444444"), "C:/work/app")
+        self.assertEqual(orca_cli.codex_chat_path(doc, "orca_session_id:44444444-4444-4444-8444-444444444444"), "C:/work/app")
+        self.assertIsNone(orca_cli.codex_chat_path(doc, "55555555-5555-4555-8555-555555555555"))  # Claude
+        self.assertIsNone(orca_cli.codex_chat_path(doc, "66666666-6666-4666-8666-666666666666"))  # ターミナル
+        self.assertIsNone(orca_cli.codex_chat_path(doc, "no-such-id"))
+
+    def test_codex_chat_path_without_worktree_raises(self) -> None:
+        doc = {"ok": True, "result": {"agents": [{"orcaSessionId": "s", "kind": "chat", "agent": "codex"}]}}
+        with self.assertRaises(orca_cli.OrcaError):
+            orca_cli.codex_chat_path(doc, "s")
+
+    def test_parse_worktree(self) -> None:
+        self.assertEqual(orca_cli.parse_worktree(load("worktree_create.json")), "C:/orca/workspaces/app/so-0123abcd")
+        with self.assertRaises(orca_cli.OrcaError):
+            orca_cli.parse_worktree({"ok": True, "result": {"worktree": {}}})
+
+    def test_transcript(self) -> None:
+        doc = {"ok": True, "result": {"entries": [
+            {"kind": "message", "role": "user", "text": "依頼です"},
+            {"kind": "tool", "role": "assistant", "text": "ls"},
+            {"kind": "message", "role": "assistant", "text": "返事です"},
+        ]}}
+        self.assertEqual(orca_cli.transcript(doc), "## user\n\n依頼です\n\n## assistant (tool)\n\nls\n\n## assistant\n\n返事です\n")
 
 
 class RunJsonTest(unittest.TestCase):

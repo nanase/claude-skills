@@ -1,0 +1,6 @@
+{
+  "id": "aaaaaaaa-0000-4000-8000-000000000011",
+  "ok": true,
+  "result": { "removed": true, "branchDeleted": true, "branchDeleteOutcome": "deleted" },
+  "_meta": { "runtimeId": "runtime-0000" }
+}

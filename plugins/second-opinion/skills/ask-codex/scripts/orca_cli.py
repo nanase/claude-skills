@@ -165,16 +165,48 @@ def has_codex(doc: dict) -> bool:
     return isinstance(agents, list) and any(isinstance(a, dict) and a.get("id") == "codex" for a in agents)
 
 
-def codex_chat_in(doc: dict, session_id: str) -> bool:
+def codex_chat_path(doc: dict, session_id: str) -> str | None:
+    """agent list の中から Codex のチャットを探し、その作業ツリーのパスを返す。無ければ None を返す。"""
     if session_id.startswith(SESSION_PREFIX):
         session_id = session_id[len(SESSION_PREFIX):]
     agents = _result(doc).get("agents")
     if not isinstance(agents, list):
         raise OrcaError("agent list の応答に agents が無い")
-    return any(
-        isinstance(a, dict)
-        and a.get("orcaSessionId") == session_id
-        and a.get("agent") == "codex"
-        and a.get("kind") == "chat"
-        for a in agents
-    )
+    for a in agents:
+        if (
+            isinstance(a, dict)
+            and a.get("orcaSessionId") == session_id
+            and a.get("agent") == "codex"
+            and a.get("kind") == "chat"
+        ):
+            # worktreeId は <repoId>::<パス> の形である
+            worktree_id = a.get("worktreeId")
+            if not isinstance(worktree_id, str) or "::" not in worktree_id:
+                raise OrcaError("agent list の応答に worktreeId が無い")
+            return worktree_id.split("::", 1)[1]
+    return None
+
+
+def parse_worktree(doc: dict) -> str:
+    """worktree create の応答から、作った作業ツリーのパスを返す。"""
+    worktree = _result(doc).get("worktree")
+    path = worktree.get("path") if isinstance(worktree, dict) else None
+    if not isinstance(path, str) or not path:
+        raise OrcaError("worktree create の応答に worktree.path が無い")
+    return path
+
+
+def transcript(doc: dict) -> str:
+    """agent read の応答を、役割ごとの見出しを付けた Markdown にする。"""
+    entries = _result(doc).get("entries")
+    if not isinstance(entries, list):
+        raise OrcaError("agent read の応答に entries が無い")
+    parts = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        role = str(entry.get("role", "?"))
+        kind = entry.get("kind")
+        heading = role if kind == "message" else f"{role} ({kind})"
+        parts.append(f"## {heading}\n\n{str(entry.get('text', '')).rstrip()}\n")
+    return "\n".join(parts)

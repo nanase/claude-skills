@@ -5,21 +5,34 @@
   python3 ask_codex.py quota
       Codex と Claude の使用率とリセットの時刻を出す。CODEX_STATE は usable・exhausted・unknown のどれか。
   python3 ask_codex.py ask --prompt-file <依頼文> [--model <id>] [--effort <level>] [--timeout <秒>]
-                           [--session <orca_session_id>] [--allow-unknown-quota] [--out <返事の置き場>]
-      Codex に依頼文を渡し、返事を REPLY_FILE に書く。--session を渡すと、新しく起動せず同じチャットへ送る。
+                           [--session <orca_session_id>] [--allow-unknown-quota] [--keep] [--out <返事の置き場>]
+      今の作業ツリーの子として so-<乱数> のワークスペースを手元の HEAD から作り、そこで Codex を起動して
+      依頼文を渡し、返事を REPLY_FILE に書く。--session を渡すと、新しく起動せず同じチャットへ送る。
       使用率を判定できないときは止まる。人が頼んだときだけ --allow-unknown-quota で進める。
   python3 ask_codex.py collect --state-file <STATE_FILE> [--timeout <秒>] [--out <返事の置き場>]
       ask が時間切れ（RESULT=running）で終わったものを、続きから待って回収する。
+  python3 ask_codex.py close --state-file <STATE_FILE>
+      --keep で残した子のワークスペースを、やり取りを保存してから消す。
+
+子のワークスペースは、RESULT が ok か failed のときに、やり取りを TRANSCRIPT_FILE へ保存してから消す
+（ワークスペースを消すと Codex のチャットも消える）。次のときは残し、CLEANUP=kept と理由を出す。
+  - running・changed・unexpected で終わったとき。collect で回収できたら、そこで消す
+  - --keep を付けたとき。同じチャットへ続けて頼み終えたら close で消す
+  - Codex が子の作業ツリーを変えたとき。返事は使えるが、変えた中身を人が確かめるまで残す
+  - Orca が消すのを断ったとき
+消すのは、このスクリプトが作った so- のワークスペースだけである。--session で本体の作業ツリーのチャットを
+使ったときは、何も消さない（CLEANUP=none）。
 
 既定は --model gpt-6.3-astra、--effort high、--timeout 1800 である。
 出力は 1 行 1 項目の KEY=VALUE で、RESULT・REASON・SESSION・REQUEST・MARKER・STATE_FILE・REPLY_FILE・
-MODEL・EFFORT を出す。返事の本文は標準出力に出さず、REPLY_FILE に書く。--session で使い回したときは、
+MODEL・EFFORT・WORKTREE・TRANSCRIPT_FILE・CLEANUP（removed・kept・none）・CLEANUP_REASON を出す。返事の本文は標準出力に出さず、REPLY_FILE に書く。--session で使い回したときは、
 そのチャットのモデルと推論の強さを知る手段が無いため、MODEL と EFFORT は unknown になる。
 
 終了コード（RESULT）:
   0 ok           返事を受け取れた
   2 usage        引数の誤り・依頼文を UTF-8 で読めない・控えの置き場がリポジトリの中・--out の置き場が無い・控えの形が違う
-  10 unavailable Orca の外・Codex が未導入・枠不足・使用率を判定できない・Codex を起動できない・チャットで開けない
+  10 unavailable Orca の外・Codex が未導入・枠不足・使用率を判定できない・子のワークスペースを作れない・
+                 Codex を起動できない・チャットで開けない
   11 running     時間切れ。Codex はまだ動いている。collect で回収するまで作業ツリーへ書かない
   12 failed      Codex が拒んだ・返事が失敗した・ほかの依頼と相乗りした・目印のある返事が無い・返事が空
   13 changed     Codex の前後で作業ツリーが変わった、または比べられなかった。戻さずに人へ見せる
@@ -81,6 +94,8 @@ DEFAULT_TIMEOUT = 1800
 WAIT_STEP = 590  # agent wait の --timeout は 600 秒まで
 LONG_PROMPT = 8000
 READ_LIMIT = 50
+TRANSCRIPT_LIMIT = 500
+WORKSPACE_PREFIX = "so-"
 
 RULES = """[second-opinion の決まり]
 - リポジトリのファイルを書き換えない、作らない、消さない。読むのはよい
@@ -174,11 +189,14 @@ def _parser() -> argparse.ArgumentParser:
     ask.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     ask.add_argument("--session")
     ask.add_argument("--allow-unknown-quota", action="store_true")
+    ask.add_argument("--keep", action="store_true")
     ask.add_argument("--out")
     collect = sub.add_parser("collect")
     collect.add_argument("--state-file", required=True)
     collect.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     collect.add_argument("--out")
+    close = sub.add_parser("close")
+    close.add_argument("--state-file", required=True)
     return parser
 
 
@@ -226,6 +244,81 @@ def _wait(state: dict, orca: Orca, timeout: int, now: Callable[[], float]) -> tu
         return EXIT_OK, ""
 
 
+def _workspace(state: dict) -> str | None:
+    """片付ける子のワークスペースのパスを返す。消し終えていれば None を返す。"""
+    return None if state.get("removed") else state.get("worktree")
+
+
+def _owned(path: str, repo: Path) -> bool:
+    # 消してよいのは、このスクリプトが作った so- のワークスペースだけである。本体の作業ツリーは消さない
+    return Path(path).name.startswith(WORKSPACE_PREFIX) and Path(path).resolve() != repo.resolve()
+
+
+def _compare_child(state: dict) -> str | None:
+    """子の作業ツリーの変化を、理由の文字列で返す。変わっていなければ None を返す。"""
+    worktree, before = _workspace(state), state.get("child_before")
+    if not worktree or not isinstance(before, dict):
+        return None
+    try:
+        keys = tree_state.changed_keys(before, tree_state.snapshot(Path(worktree)))
+    except tree_state.TreeStateError as e:
+        return str(e)
+    return ", ".join(keys) or None
+
+
+def _remove(orca: Orca, worktree: str) -> str | None:
+    """子のワークスペースを消す。消せなければ理由を返す。"""
+    try:
+        orca(["worktree", "rm", "--worktree", f"path:{worktree}", "--delete-branch"])
+    except orca_cli.OrcaError as e:
+        return str(e)
+    return None
+
+
+def _close(state: dict, state_file: Path, orca: Orca) -> bool:
+    """やり取りを保存してから、子のワークスペースを消す。消せたかを返す。"""
+    worktree = _workspace(state)
+    try:
+        doc = orca(["agent", "read", _session_ref(state["session"]), "--limit", str(TRANSCRIPT_LIMIT)])
+        transcript_file = state_file.parent / "transcript.md"
+        _write(transcript_file, orca_cli.transcript(doc))
+    except (orca_cli.OrcaError, OSError) as e:
+        # タブを消すと経緯を読み返せなくなるので、保存できないときは消さない
+        _emit("CLEANUP", "kept")
+        _emit("CLEANUP_REASON", f"やり取りを保存できません: {e}")
+        return False
+    _emit("TRANSCRIPT_FILE", transcript_file)
+    failure = _remove(orca, worktree)
+    if failure:
+        _emit("CLEANUP", "kept")
+        _emit("CLEANUP_REASON", f"子のワークスペースを消せません: {failure}")
+        return False
+    state["removed"] = True
+    try:
+        _write(state_file, json.dumps(state, ensure_ascii=False, indent=2))
+    except OSError:
+        pass
+    _emit("CLEANUP", "removed")
+    return True
+
+
+def _cleanup(state: dict, state_file: Path, orca: Orca, code: int, child_changed: str | None) -> None:
+    if not _workspace(state):
+        _emit("CLEANUP", "none")
+        return
+    if code not in (EXIT_OK, EXIT_FAILED):
+        reason = f"RESULT={RESULTS[code]} のため、確かめるまで残します"
+    elif state.get("keep"):
+        reason = "--keep のため残します。終わったら close で消してください"
+    elif child_changed:
+        reason = f"Codex が子の作業ツリーを変えました: {child_changed}"
+    else:
+        _close(state, state_file, orca)
+        return
+    _emit("CLEANUP", "kept")
+    _emit("CLEANUP_REASON", reason)
+
+
 def _finish(state: dict, state_file: Path, orca: Orca, timeout: int, now: Callable[[], float], out: str | None) -> int:
     """依頼を送った後の、待つ・読む・比べる・返事を書くを行う。ask と collect で共有する。"""
     code, reason, reply = EXIT_OK, "", None
@@ -246,7 +339,8 @@ def _finish(state: dict, state_file: Path, orca: Orca, timeout: int, now: Callab
     except (OSError, ValueError) as e:
         code, reason = EXIT_UNEXPECTED, f"{type(e).__name__}: {e}"
     if code == EXIT_RUNNING:
-        # Codex はまだ動いているので、作業ツリーはまだ比べない
+        # Codex はまだ動いているので、作業ツリーはまだ比べず、子のワークスペースも残す
+        _emit("CLEANUP", "kept" if _workspace(state) else "none")
         _emit("RESULT", RESULTS[code])
         _emit("REASON", reason)
         return code
@@ -254,6 +348,7 @@ def _finish(state: dict, state_file: Path, orca: Orca, timeout: int, now: Callab
     if changed:
         what = ", ".join(changed) if isinstance(changed, list) else changed
         code, reason = EXIT_CHANGED, f"作業ツリーが変わったか、比べられません: {what}"
+    child_changed = _compare_child(state)
     # 比べた後に書く。--out がリポジトリの中でも、返事そのものを変化と取り違えない
     if reply is not None:
         reply_file = Path(out) if out else state_file.parent / "reply.md"
@@ -263,20 +358,29 @@ def _finish(state: dict, state_file: Path, orca: Orca, timeout: int, now: Callab
         except OSError as e:
             if code == EXIT_OK:
                 code, reason = EXIT_FAILED, f"返事を書けません: {e}"
+    _cleanup(state, state_file, orca, code, child_changed)
     _emit("RESULT", RESULTS[code])
     if reason:
         _emit("REASON", reason)
     return code
 
 
-def _open_session(args: argparse.Namespace, orca: Orca) -> tuple[str, str, str]:
-    """使うチャットのセッション ID と、そのモデル・推論の強さを返す。"""
-    if args.session:
-        if not orca_cli.codex_chat_in(orca(["agent", "list", "--worktree", "current"]), args.session):
-            raise Done(EXIT_UNAVAILABLE, f"今の作業ツリーに Codex のチャット {args.session} がありません")
-        return args.session.removeprefix(orca_cli.SESSION_PREFIX), "unknown", "unknown"
+def _create_workspace(orca: Orca, repo: Path, head: str) -> str:
+    """今の作業ツリーの子として、手元の HEAD からワークスペースを作り、そのパスを返す。"""
+    try:
+        return orca_cli.parse_worktree(orca([
+            "worktree", "create", "--name", f"{WORKSPACE_PREFIX}{uuid.uuid4().hex[:8]}",
+            "--parent-worktree", f"path:{repo}", "--base-branch", head, "--setup", "skip",
+        ]))
+    except orca_cli.OrcaError as e:
+        if e.code:
+            raise Done(EXIT_UNAVAILABLE, f"子のワークスペースを作れません: {e}")
+        raise
+
+
+def _launch(args: argparse.Namespace, orca: Orca, worktree: str) -> str:
     launch_args = [
-        "agent", "launch", "--agent", "codex", "--surface", "chat",
+        "agent", "launch", "--worktree", f"path:{worktree}", "--agent", "codex", "--surface", "chat",
         "--model", args.model, "--effort", args.effort,
     ]
     try:
@@ -294,7 +398,27 @@ def _open_session(args: argparse.Namespace, orca: Orca) -> tuple[str, str, str]:
         raise Done(EXIT_UNAVAILABLE, f"Codex をチャットで開けませんでした（{launch.kind}）")
     if not launch.session_id:
         raise orca_cli.OrcaError("agent launch の応答に sessionId が無い")
-    return launch.session_id, args.model, args.effort
+    return launch.session_id
+
+
+def _open_session(args: argparse.Namespace, orca: Orca, repo: Path, head: str) -> dict:
+    """使うチャットを決め、session・model・effort・worktree（片付ける子のワークスペース）を返す。"""
+    if args.session:
+        path = orca_cli.codex_chat_path(orca(["agent", "list"]), args.session)
+        if path is None:
+            raise Done(EXIT_UNAVAILABLE, f"Codex のチャット {args.session} がありません")
+        return {
+            "session": args.session.removeprefix(orca_cli.SESSION_PREFIX), "model": "unknown", "effort": "unknown",
+            "worktree": path if _owned(path, repo) else None,
+        }
+    worktree = _create_workspace(orca, repo, head)
+    try:
+        session = _launch(args, orca, worktree)
+    except (Done, orca_cli.OrcaError):
+        # まだ何も送っていないので、作ったワークスペースは消してよい
+        _remove(orca, worktree)
+        raise
+    return {"session": session, "model": args.model, "effort": args.effort, "worktree": worktree}
 
 
 def _send(orca: Orca, session: str, text: str) -> str:
@@ -347,12 +471,38 @@ def _ask(args: argparse.Namespace, env: Mapping[str, str], orca: Orca | None, no
             raise Done(EXIT_CHANGED, f"作業ツリーの控えを取れません: {e}")
         state_dir = _new_state_dir(env, repo)
 
-        session, model, effort = _open_session(args, orca)
+        opened = _open_session(args, orca, repo, before["head"])
     except orca_cli.OrcaError as e:
         raise Done(EXIT_UNEXPECTED, str(e))
+    session, model, effort, worktree = opened["session"], opened["model"], opened["effort"], opened["worktree"]
     _emit("SESSION", _session_ref(session))
     _emit("MODEL", model)
     _emit("EFFORT", effort)
+    child_before = None
+    if worktree:
+        _emit("WORKTREE", worktree)
+        try:
+            child_before = tree_state.snapshot(Path(worktree))
+        except tree_state.TreeStateError:
+            # 比べられなくても、消すときに未コミットの変更があれば Orca が断る
+            child_before = None
+    state = {
+        "repo": str(repo), "before": before, "session": session, "request": None,
+        "model": model, "effort": effort, "worktree": worktree, "child_before": child_before,
+        "keep": bool(args.keep),
+    }
+    try:
+        return _send_and_finish(args, orca, now, state_dir, body, state)
+    except Done:
+        if worktree and not args.session and not state.get("sending"):
+            # 送る前に止まったので、作ったワークスペースは消してよい。送り始めた後は、Codex が動いているかもしれないので残す
+            _remove(orca, worktree)
+        raise
+
+
+def _send_and_finish(args: argparse.Namespace, orca: Orca, now: Callable[[], float], state_dir: Path, body: str,
+                     state: dict) -> int:
+    session = state["session"]
 
     marker = f"SO-{uuid.uuid4().hex[:12]}"
     rules = RULES.format(marker=marker)
@@ -366,15 +516,13 @@ def _ask(args: argparse.Namespace, env: Mapping[str, str], orca: Orca | None, no
         text = rules + "\n" + LONG_PROMPT_POINTER.format(path=prompt_file)
 
     # 送る前に控えを残す。送った応答が失われても、目印で返事を回収できる
-    state = {
-        "repo": str(repo), "before": before, "session": session, "request": None,
-        "marker": marker, "model": model, "effort": effort,
-    }
+    state["marker"] = marker
     state_file = state_dir / "state.json"
     _save_state(state_file, state)
     _emit("MARKER", marker)
     _emit("STATE_FILE", state_file)
 
+    state["sending"] = True
     state["request"] = _send(orca, session, text)
     _save_state(state_file, state)
     _emit("REQUEST", state["request"])
@@ -391,6 +539,8 @@ def _load_state(state_file: Path) -> dict:
         and all(isinstance(state.get(k), str) and state.get(k) for k in ("repo", "session", "marker"))
         and isinstance(state.get("before"), dict)
         and (state.get("request") is None or isinstance(state.get("request"), str))
+        and (state.get("worktree") is None or isinstance(state.get("worktree"), str))
+        and (state.get("child_before") is None or isinstance(state.get("child_before"), dict))
     )
     if not ok:
         raise Done(EXIT_USAGE, f"控えのファイルの形が違います: {state_file}")
@@ -407,7 +557,23 @@ def _collect(args: argparse.Namespace, env: Mapping[str, str], orca: Orca | None
         _emit("REQUEST", state["request"])
     _emit("MARKER", state["marker"])
     _emit("STATE_FILE", state_file)
+    if _workspace(state):
+        _emit("WORKTREE", _workspace(state))
     return _finish(state, state_file, orca, args.timeout, now, args.out)
+
+
+def _close_command(args: argparse.Namespace, env: Mapping[str, str], orca: Orca | None) -> int:
+    state_file = Path(args.state_file)
+    state = _load_state(state_file)
+    orca = _orca(env, orca)
+    if not _workspace(state):
+        _emit("CLEANUP", "none")
+        _emit("RESULT", RESULTS[EXIT_OK])
+        return EXIT_OK
+    _emit("WORKTREE", _workspace(state))
+    code = EXIT_OK if _close(state, state_file, orca) else EXIT_FAILED
+    _emit("RESULT", RESULTS[code])
+    return code
 
 
 def _quota(env: Mapping[str, str], orca: Orca | None) -> int:
@@ -442,6 +608,8 @@ def main(
             return _quota(env, orca)
         if args.command == "ask":
             return _ask(args, env, orca, now, cwd or Path.cwd())
+        if args.command == "close":
+            return _close_command(args, env, orca)
         return _collect(args, env, orca, now)
     except Done as done:
         _emit("RESULT", RESULTS[done.code])

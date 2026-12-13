@@ -48,6 +48,7 @@ class FakeOrca:
         self.calls: list[list[str]] = []
         self.marker: str | None = None
         self.timeouts: list[float | None] = []
+        self.child: Path | None = None
 
     def __call__(self, args: list[str], timeout: float | None = None) -> dict:
         self.calls.append(list(args))
@@ -83,12 +84,34 @@ def wait_doc(**result) -> dict:
                                    "orcaSessionId": SESSION, **result}}
 
 
+def child_created(args: list[str], fake: FakeOrca) -> dict:
+    return {"ok": True, "result": {"worktree": {"path": str(fake.child)}}}
+
+
+def list_in(path_of) -> callable:
+    """4444 の Codex のチャットが、path_of(fake) の作業ツリーにある一覧を返す。"""
+
+    def make(args: list[str], fake: FakeOrca) -> dict:
+        doc = load("agent_list.json")
+        for a in doc["result"]["agents"]:
+            a["worktreeId"] = f"repo-0000::{path_of(fake)}"
+        return doc
+
+    return make
+
+
+OTHER = "44444444-4444-4444-8444-444444444444"
+OTHER_REQUEST = "77777777-7777-4777-8777-777777777777"
+
+
 def happy(**override) -> FakeOrca:
     responses = {
         "agent_installed": [load("installed.json")],
         "account_list": [account()],
+        "worktree_create": [child_created],
+        "worktree_rm": [load("worktree_rm.json")],
         "agent_launch": [load("launch_chat.json")],
-        "agent_list": [load("agent_list.json")],
+        "agent_list": [list_in(lambda f: f.child)],
         "agent_send": [load("send.json")],
         "agent_wait": [load("wait_success.json")],
         "agent_read": [marked_reply],
@@ -116,6 +139,11 @@ class AskTest(unittest.TestCase):
                            cwd=self.repo, check=True, capture_output=True)
         self.state_dir = base / "state"
         self.env = {"ORCA_CLI_COMMAND": "orca", "SECOND_OPINION_STATE_DIR": str(self.state_dir)}
+        self.child = base / "so-child"
+        self.child.mkdir()
+        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                           cwd=self.child, check=True, capture_output=True)
         self.prompt = base / "prompt.md"
         self.prompt.write_text("画面の案を 1 つ作ってください。", encoding="utf-8")
         self.clock = Clock()
@@ -124,6 +152,8 @@ class AskTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_main(self, argv: list[str], fake: FakeOrca, env: dict | None = None) -> tuple[int, dict[str, str]]:
+        if fake.child is None:
+            fake.child = self.child
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = ask_codex.main(argv, self.env if env is None else env, orca=fake, now=self.clock, cwd=self.repo)
@@ -204,12 +234,13 @@ class AskTest(unittest.TestCase):
         self.assertEqual(launch[launch.index("--surface") + 1], "chat")
 
     def test_session_reuse_skips_launch(self) -> None:
-        other = "44444444-4444-4444-8444-444444444444"
-        fake = happy(agent_send=[with_ids("send.json", other, "77777777-7777-4777-8777-777777777777")],
-                     agent_wait=[with_ids("wait_success.json", other, "77777777-7777-4777-8777-777777777777")])
+        other = OTHER
+        fake = happy(agent_send=[with_ids("send.json", other, OTHER_REQUEST)],
+                     agent_wait=[with_ids("wait_success.json", other, OTHER_REQUEST)])
         code, lines = self.ask(fake, "--session", "orca_session_id:44444444-4444-4444-8444-444444444444")
         self.assertEqual(code, ask_codex.EXIT_OK)
         self.assertEqual(fake.called("agent launch"), [])
+        self.assertEqual(fake.called("worktree create"), [])
         self.assertEqual(fake.called("agent send")[0][2], "orca_session_id:44444444-4444-4444-8444-444444444444")
 
     def test_rules_are_prepended(self) -> None:
@@ -472,9 +503,9 @@ class AskTest(unittest.TestCase):
         self.assertTrue(Path(lines["REPLY_FILE"]).is_file())
 
     def test_session_reuse_reports_unknown_model(self) -> None:
-        other = "44444444-4444-4444-8444-444444444444"
-        fake = happy(agent_send=[with_ids("send.json", other, "77777777-7777-4777-8777-777777777777")],
-                     agent_wait=[with_ids("wait_success.json", other, "77777777-7777-4777-8777-777777777777")])
+        other = OTHER
+        fake = happy(agent_send=[with_ids("send.json", other, OTHER_REQUEST)],
+                     agent_wait=[with_ids("wait_success.json", other, OTHER_REQUEST)])
         _, lines = self.ask(fake, "--session", other)
         self.assertEqual(lines["MODEL"], "unknown")
         self.assertEqual(lines["EFFORT"], "unknown")
@@ -495,6 +526,134 @@ class AskTest(unittest.TestCase):
             code, lines = self.run_main(["ask"], happy())
         self.assertEqual(code, ask_codex.EXIT_USAGE)
         self.assertEqual(lines["RESULT"], "usage")
+
+    # 子のワークスペース
+
+    def test_launch_in_child_workspace(self) -> None:
+        fake = happy()
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        create = fake.called("worktree create")[0]
+        self.assertTrue(create[create.index("--name") + 1].startswith("so-"))
+        self.assertEqual(create[create.index("--parent-worktree") + 1], f"path:{ask_codex.tree_state.toplevel(self.repo)}")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True).stdout.strip()
+        self.assertEqual(create[create.index("--base-branch") + 1], head)
+        self.assertEqual(create[create.index("--setup") + 1], "skip")
+        launch = fake.called("agent launch")[0]
+        self.assertEqual(launch[launch.index("--worktree") + 1], f"path:{self.child}")
+        self.assertEqual(lines["WORKTREE"], str(self.child))
+
+    def test_success_removes_workspace_and_saves_transcript(self) -> None:
+        fake = happy()
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["CLEANUP"], "removed")
+        rm = fake.called("worktree rm")
+        self.assertEqual(len(rm), 1)
+        self.assertEqual(rm[0][rm[0].index("--worktree") + 1], f"path:{self.child}")
+        self.assertIn("--delete-branch", rm[0])
+        self.assertNotIn("--force", rm[0])
+        saved = Path(lines["TRANSCRIPT_FILE"]).read_text(encoding="utf-8")
+        self.assertIn("本文です。", saved)
+        # 消すのは、やり取りを保存した後である
+        names = [" ".join(c[:2]) for c in fake.calls]
+        self.assertLess(len(names) - 1 - names[::-1].index("agent read"), names.index("worktree rm"))
+
+    def test_failed_removes_workspace(self) -> None:
+        fake = happy(agent_wait=[load("wait_refused.json")])
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_FAILED)
+        self.assertEqual(lines["CLEANUP"], "removed")
+
+    def test_running_keeps_workspace_until_collect(self) -> None:
+        clock = self.clock
+
+        def slow(args, fake):
+            clock.t += 600
+            return load("wait_timed_out.json")
+
+        fake = happy(agent_wait=[slow])
+        code, lines = self.ask(fake, "--timeout", "100")
+        self.assertEqual(code, ask_codex.EXIT_RUNNING)
+        self.assertEqual(lines["CLEANUP"], "kept")
+        self.assertEqual(fake.called("worktree rm"), [])
+        fake.responses["agent wait"] = [load("wait_success.json")]
+        code, lines = self.run_main(["collect", "--state-file", lines["STATE_FILE"]], fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["CLEANUP"], "removed")
+
+    def test_main_tree_change_keeps_workspace(self) -> None:
+        def writes(args, fake):
+            (self.repo / "codex_wrote.txt").write_text("x", encoding="utf-8")
+            return load("wait_success.json")
+
+        fake = happy(agent_wait=[writes])
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_CHANGED)
+        self.assertEqual(lines["CLEANUP"], "kept")
+        self.assertEqual(fake.called("worktree rm"), [])
+
+    def test_child_change_keeps_workspace_but_reply_is_ok(self) -> None:
+        def writes(args, fake):
+            (self.child / "codex_wrote.txt").write_text("x", encoding="utf-8")
+            return load("wait_success.json")
+
+        fake = happy(agent_wait=[writes])
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertTrue(Path(lines["REPLY_FILE"]).is_file())
+        self.assertEqual(lines["CLEANUP"], "kept")
+        self.assertIn("untracked", lines["CLEANUP_REASON"])
+        self.assertEqual(fake.called("worktree rm"), [])
+
+    def test_keep_then_close(self) -> None:
+        fake = happy()
+        code, lines = self.ask(fake, "--keep")
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["CLEANUP"], "kept")
+        self.assertEqual(fake.called("worktree rm"), [])
+        code, closed = self.run_main(["close", "--state-file", lines["STATE_FILE"]], fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(closed["CLEANUP"], "removed")
+        self.assertTrue(Path(closed["TRANSCRIPT_FILE"]).is_file())
+        self.assertEqual(len(fake.called("worktree rm")), 1)
+
+    def test_remove_failure_keeps_workspace(self) -> None:
+        fake = happy(worktree_rm=[orca_cli.OrcaError("worktree_dirty: has changes")])
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["CLEANUP"], "kept")
+        self.assertIn("worktree_dirty", lines["CLEANUP_REASON"])
+
+    def test_launch_failure_removes_created_workspace(self) -> None:
+        fake = happy(agent_launch=[load("launch_terminal.json")])
+        code, _ = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_UNAVAILABLE)
+        self.assertEqual(len(fake.called("worktree rm")), 1)
+
+    def test_create_refused_is_unavailable(self) -> None:
+        refused = orca_cli.OrcaError("not_git: folder", doc={"ok": False, "error": {"code": "not_git"}})
+        fake = happy(worktree_create=[refused])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_UNAVAILABLE)
+        self.assertEqual(fake.called("agent launch"), [])
+
+    def test_session_in_child_workspace_is_cleaned(self) -> None:
+        fake = happy(agent_send=[with_ids("send.json", OTHER, OTHER_REQUEST)],
+                     agent_wait=[with_ids("wait_success.json", OTHER, OTHER_REQUEST)])
+        code, lines = self.ask(fake, "--session", OTHER)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["WORKTREE"], str(self.child))
+        self.assertEqual(lines["CLEANUP"], "removed")
+
+    def test_session_in_main_workspace_is_never_removed(self) -> None:
+        repo = ask_codex.tree_state.toplevel(self.repo)
+        fake = happy(agent_list=[list_in(lambda f: repo)],
+                     agent_send=[with_ids("send.json", OTHER, OTHER_REQUEST)],
+                     agent_wait=[with_ids("wait_success.json", OTHER, OTHER_REQUEST)])
+        code, lines = self.ask(fake, "--session", OTHER)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["CLEANUP"], "none")
+        self.assertEqual(fake.called("worktree rm"), [])
 
 
 if __name__ == "__main__":

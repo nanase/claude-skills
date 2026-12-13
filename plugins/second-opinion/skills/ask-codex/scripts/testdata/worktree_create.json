@@ -1,0 +1,18 @@
+{
+  "id": "aaaaaaaa-0000-4000-8000-000000000010",
+  "ok": true,
+  "result": {
+    "worktree": {
+      "id": "repo-0000::C:/orca/workspaces/app/so-0123abcd",
+      "repoId": "repo-0000",
+      "path": "C:/orca/workspaces/app/so-0123abcd",
+      "head": "0000000000000000000000000000000000000001",
+      "branch": "refs/heads/user/so-0123abcd",
+      "isMainWorktree": false,
+      "displayName": "so-0123abcd",
+      "baseRef": "0000000000000000000000000000000000000001",
+      "parentWorktreeId": "repo-0000::C:/work/app"
+    }
+  },
+  "_meta": { "runtimeId": "runtime-0000" }
+}
