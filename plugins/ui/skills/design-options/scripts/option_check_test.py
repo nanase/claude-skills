@@ -172,6 +172,38 @@ class CheckTest(unittest.TestCase):
     def test_link_href_to_fragment_ok(self) -> None:
         self.assertEqual(self.check(md(GOOD + '<a href="#top">上へ</a>'))[0], 0)
 
+    # ブラウザと検査の解釈のずれ
+
+    def test_markup_inside_svg_style_ng(self) -> None:
+        self.ng(GOOD + '<svg><style><img src="x.png"></style></svg>')
+
+    def test_duplicate_attribute_ng(self) -> None:
+        self.ng(GOOD + '<img src="x.png" src="data:image/png;base64,AA">')
+
+    def test_javascript_inside_value_ng(self) -> None:
+        self.ng(GOOD + '<img srcset="data:image/png;base64,AA 1x, javascript:alert(1) 2x">')
+
+    def test_svg_animate_href_ng(self) -> None:
+        self.ng(GOOD + '<svg><a><set attributeName="href" to="https://e.example"/></a></svg>')
+
+    def test_href_with_tab_and_backslash_ng(self) -> None:
+        self.ng(GOOD + '<a href="/\t/e.example">x</a>')
+        self.ng(GOOD + '<a href="\\\\e.example">x</a>')
+
+    def test_svg_use_href_ng(self) -> None:
+        self.ng(GOOD + '<svg><use href="sprite.svg#a"/></svg>')
+        self.ng(GOOD + '<svg><image href="a.png"/></svg>')
+
+    def test_svg_use_fragment_ok(self) -> None:
+        html = GOOD + '<svg><defs><g id="a"></g></defs><use href="#a"/></svg>'
+        self.assertEqual(self.check(md(html))[0], 0)
+
+    def test_css_escape_ng(self) -> None:
+        self.ng(GOOD + '<style>.a{background:u\\72l(a.png)}</style>')
+
+    def test_css_image_set_ng(self) -> None:
+        self.ng(GOOD + '<style>.a{background-image:image-set("a.png" 1x)}</style>')
+
     # 読めない入力
 
     def test_missing_source_exits_2(self) -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""option_check.py — 見た目の案の HTML を取り出し、比較のページに載せられるかを検査する。
+r"""option_check.py — 見た目の案の HTML を取り出し、比較のページに載せられるかを検査する。
 
 使い方（Windows では python3 の代わりに python で打つ）:
   python3 option_check.py <入力> --out <HTML の書き出し先> [--text-file <必ず含む文言の一覧>] [--raw]
@@ -11,10 +11,11 @@
 検査する条件:
   - HTML のブロックがちょうど 1 つ
   - script・iframe・object・embed・link・base・meta の refresh・action のある form が無い
-  - イベントハンドラ（onclick= など）と javascript: の値が無い
-  - src・srcset・poster・data・action・formaction・xlink:href・background が data: だけを読む
-  - href が http:・https:・// で始まる外部を指さない
-  - CSS の url() が data: か # だけを指し、@import が無い
+  - イベントハンドラ（onclick= など）と javascript: を含む値が無い。同じ属性を 2 回書かない
+  - src・srcset・poster・data・action・formaction・background が data: だけを読む。xlink:href と、
+    SVG の image・use・feImage の href は data: か # だけを指す。animate・set で href を書き換えない
+  - href が http:・https:・// で始まる外部を指さない（タブ・改行を除き、\ を / とみなして判定する）
+  - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < が無い
   - --text-file の各行（空行を除く）が、見えている要素の文言と空白を詰めて一致する。
     コメント・style・script・template・title、hidden や display:none の要素の中、属性の値は数えない。
     例外として、placeholder と、ボタンの input の value は見えている文言に数える
@@ -36,11 +37,16 @@ EXIT_USAGE = 2
 BLOCK = re.compile(r"^```html[ \t]*\r?\n(.*?)\r?\n```[ \t]*$", re.DOTALL | re.MULTILINE | re.IGNORECASE)
 CSS_URL = re.compile(r"""url\(\s*(['"]?)(.*?)\1\s*\)""", re.IGNORECASE | re.DOTALL)
 CSS_IMPORT = re.compile(r"@import\b", re.IGNORECASE)
+CSS_IMAGE_SET = re.compile(r"image-set\(", re.IGNORECASE)
 DISPLAY_NONE = re.compile(r"display\s*:\s*none", re.IGNORECASE)
 EXTERNAL = re.compile(r"^(?:https?:|//)", re.IGNORECASE)
 
 FORBIDDEN = {"script", "iframe", "object", "embed", "link", "base", "frame", "frameset"}
-DATA_ONLY = {"src", "srcset", "poster", "data", "action", "formaction", "xlink:href", "background"}
+DATA_ONLY = {"src", "srcset", "poster", "data", "action", "formaction", "background"}
+# 文書の中の要素（#id）を指すのはよい
+SVG_REF = {"image", "use", "feimage", "tref"}
+SVG_ANIMATE = {"animate", "set", "animatetransform", "animatemotion"}
+URL_SPACE = "".join(chr(c) for c in range(0x21))
 INVISIBLE = {"style", "script", "template", "title"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 BUTTON_INPUTS = {"button", "submit", "reset"}
@@ -73,8 +79,13 @@ class _Scan(HTMLParser):
             self.found.append(problem)
 
     def _css(self, css: str) -> None:
+        # エスケープを解くと url( や @import を隠せるので、エスケープそのものを断る
+        if "\\" in css:
+            self._add("CSS にエスケープ（\\）がある")
         if CSS_IMPORT.search(css):
             self._add("CSS の @import がある")
+        if CSS_IMAGE_SET.search(css):
+            self._add("CSS の image-set() がある")
         for m in CSS_URL.finditer(css):
             value = m.group(2).strip()
             if not value.lower().startswith(("data:", "#")):
@@ -85,6 +96,11 @@ class _Scan(HTMLParser):
         if tag in FORBIDDEN:
             self._add(f"<{tag}> がある")
         values = {name: (value or "") for name, value in attrs}
+        if len(values) != len(attrs):
+            # ブラウザは最初の値を、この検査は最後の値を使うので、ずれを避けて断る
+            self._add(f"<{tag}> に同じ属性が 2 回ある")
+        if tag in SVG_ANIMATE and values.get("attributename", "").strip().lower() in {"href", "xlink:href"}:
+            self._add(f"<{tag}> が href を書き換える")
         if tag == "meta" and values.get("http-equiv", "").strip().lower() == "refresh":
             self._add("<meta http-equiv=refresh> がある")
         if tag == "form" and "action" in values:
@@ -93,11 +109,16 @@ class _Scan(HTMLParser):
             stripped = "".join(value.split()).lower()
             if name.startswith("on"):
                 self._add(f"イベントハンドラ（{name}=）がある")
-            if stripped.startswith("javascript:"):
+            if "javascript:" in stripped:
                 self._add(f"javascript: の値がある（{name}=）")
             if name in DATA_ONLY and value.strip() and not stripped.startswith("data:"):
                 self._add(f"{name}= が外のファイルを読む: {value.strip()}")
-            if name == "href" and EXTERNAL.match(value.strip()):
+            refers = name == "xlink:href" or (name == "href" and tag in SVG_REF)
+            if refers and value.strip() and not stripped.startswith(("data:", "#")):
+                self._add(f"{name}= が外のファイルを読む: {value.strip()}")
+            # URL の読み方に合わせ、タブ・改行を除き、\ を / とみなす
+            url = re.sub(r"[\t\n\r]", "", value).replace("\\", "/").strip(URL_SPACE)
+            if name == "href" and EXTERNAL.match(url):
                 self._add(f"href= が外を指す: {value.strip()}")
             if name == "style":
                 self._css(value)
@@ -134,6 +155,9 @@ class _Scan(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if self.stack and self.stack[-1][0] == "style":
+            # SVG の中の <style> では、ブラウザは中のタグを要素として読む
+            if "<" in data:
+                self._add("<style> の中に < がある")
             self._css(data)
         if self._hidden():
             return
