@@ -129,6 +129,18 @@ def parse_wait(doc: dict) -> Wait:
     return Wait(status, _str_or_none(result.get("turn")), _str_or_none(result.get("outcome")))
 
 
+def send_session(doc: dict) -> str | None:
+    """agent send の受付票にある orcaSessionId を返す。"""
+    receipt = _result(doc).get("receipt")
+    return _str_or_none(receipt.get("orcaSessionId")) if isinstance(receipt, dict) else None
+
+
+def wait_ids(doc: dict) -> tuple[str | None, str | None]:
+    """agent wait の応答にある requestId と orcaSessionId を返す。"""
+    result = _result(doc)
+    return _str_or_none(result.get("requestId")), _str_or_none(result.get("orcaSessionId"))
+
+
 def find_reply(doc: dict, marker: str) -> str | None:
     """最後の空でない行が目印と一致する、いちばん新しい Codex の返事を、目印の行を除いて返す。"""
     entries = _result(doc).get("entries")

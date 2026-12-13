@@ -47,12 +47,15 @@ class FakeOrca:
         self.responses = {k.replace("_", " "): list(v) for k, v in responses.items()}
         self.calls: list[list[str]] = []
         self.marker: str | None = None
+        self.timeouts: list[float | None] = []
 
-    def __call__(self, args: list[str]) -> dict:
+    def __call__(self, args: list[str], timeout: float | None = None) -> dict:
         self.calls.append(list(args))
+        self.timeouts.append(timeout)
         key = " ".join(args[:2])
         if key == "agent send":
-            self.marker = args[-1].split("次の目印だけを書く: ")[1].split()[0]
+            text = next(a for a in args if "次の目印だけを書く: " in a)
+            self.marker = text.split("次の目印だけを書く: ")[1].split()[0]
         queue = self.responses.get(key)
         if not queue:
             raise AssertionError(f"想定していない呼び出し: {args}")
@@ -67,6 +70,17 @@ class FakeOrca:
 
 def marked_reply(args: list[str], fake: FakeOrca) -> dict:
     return reply_doc(f"# 結果\n\n本文です。\n\n{fake.marker}")
+
+
+def with_ids(name: str, session: str, request: str) -> dict:
+    doc = load(name)
+    text = json.dumps(doc).replace("11111111-1111-4111-8111-111111111111", session)
+    return json.loads(text.replace("33333333-3333-4333-8333-333333333333", request))
+
+
+def wait_doc(**result) -> dict:
+    return {"ok": True, "result": {"requestId": "33333333-3333-4333-8333-333333333333",
+                                   "orcaSessionId": SESSION, **result}}
 
 
 def happy(**override) -> FakeOrca:
@@ -190,7 +204,9 @@ class AskTest(unittest.TestCase):
         self.assertEqual(launch[launch.index("--surface") + 1], "chat")
 
     def test_session_reuse_skips_launch(self) -> None:
-        fake = happy()
+        other = "44444444-4444-4444-8444-444444444444"
+        fake = happy(agent_send=[with_ids("send.json", other, "77777777-7777-4777-8777-777777777777")],
+                     agent_wait=[with_ids("wait_success.json", other, "77777777-7777-4777-8777-777777777777")])
         code, lines = self.ask(fake, "--session", "orca_session_id:44444444-4444-4444-8444-444444444444")
         self.assertEqual(code, ask_codex.EXIT_OK)
         self.assertEqual(fake.called("agent launch"), [])
@@ -340,6 +356,145 @@ class AskTest(unittest.TestCase):
         code, _ = self.run_main(["ask", "--prompt-file", str(self.prompt) + ".none"], fake)
         self.assertEqual(code, ask_codex.EXIT_USAGE)
         self.assertEqual(fake.called("agent launch"), [])
+
+    # レビューの指摘への対応
+
+    def test_turn_missing_is_unexpected(self) -> None:
+        fake = happy(agent_wait=[wait_doc(status="done", outcome="success")])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_UNEXPECTED)
+        self.assertEqual(fake.called("agent read"), [])
+
+    def test_turn_other_is_unexpected(self) -> None:
+        fake = happy(agent_wait=[wait_doc(status="done", outcome="success", turn="other")])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_UNEXPECTED)
+
+    def test_wait_request_mismatch_is_unexpected(self) -> None:
+        doc = wait_doc(status="done", outcome="success", turn="own")
+        doc["result"]["requestId"] = "99999999-9999-4999-8999-999999999999"
+        fake = happy(agent_wait=[doc])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_UNEXPECTED)
+        self.assertEqual(fake.called("agent read"), [])
+
+    def test_send_session_mismatch_is_unexpected(self) -> None:
+        fake = happy(agent_send=[with_ids("send.json", "99999999-9999-4999-8999-999999999999",
+                                          "33333333-3333-4333-8333-333333333333")])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_UNEXPECTED)
+        self.assertEqual(fake.called("agent wait"), [])
+
+    def test_send_retry_with_request_id(self) -> None:
+        lost = orca_cli.OrcaError("lost", doc={"ok": False, "error": {"code": "lost",
+                                   "data": {"requestId": "33333333-3333-4333-8333-333333333333"}}})
+        fake = happy(agent_send=[lost, load("send.json")])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_OK)
+        retry = fake.called("agent send")[1]
+        self.assertEqual(retry[retry.index("--retry-request") + 1], "33333333-3333-4333-8333-333333333333")
+
+    def test_launch_retry_with_operation_id(self) -> None:
+        lost = orca_cli.OrcaError("lost", doc={"ok": False, "error": {"code": "lost",
+                                   "data": {"operationId": "op-1"}}})
+        fake = happy(agent_launch=[lost, load("launch_chat.json")])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_OK)
+        retry = fake.called("agent launch")[1]
+        self.assertEqual(retry[retry.index("--retry-launch") + 1], "op-1")
+
+    def test_send_lost_without_id_keeps_state_for_collect(self) -> None:
+        fake = happy(agent_send=[orca_cli.OrcaError("lost")])
+        code, lines = self.ask(fake)
+        self.assertEqual(code, ask_codex.EXIT_UNEXPECTED)
+        self.assertIn("作業ツリーへ書かない", lines["REASON"])
+        state_file = lines["STATE_FILE"]
+        self.assertTrue(Path(state_file).is_file())
+        fake.marker = json.loads(Path(state_file).read_text(encoding="utf-8"))["marker"]
+        code, lines = self.run_main(["collect", "--state-file", state_file], fake)
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(fake.called("agent wait"), [])
+
+    def test_collect_without_reply_yet_is_running(self) -> None:
+        fake = happy(agent_send=[orca_cli.OrcaError("lost")], agent_read=[load("read_previous_only.json")])
+        _, lines = self.ask(fake)
+        code, _ = self.run_main(["collect", "--state-file", lines["STATE_FILE"]], fake)
+        self.assertEqual(code, ask_codex.EXIT_RUNNING)
+
+    def test_launch_refused_is_unavailable(self) -> None:
+        refused = orca_cli.OrcaError("chat_unsupported: no chat", doc={"ok": False, "error": {"code": "chat_unsupported"}})
+        fake = happy(agent_launch=[refused])
+        self.assertEqual(self.ask(fake)[0], ask_codex.EXIT_UNAVAILABLE)
+        self.assertEqual(fake.called("agent send"), [])
+
+    def test_quota_account_failure_is_unknown(self) -> None:
+        code, lines = self.run_main(["quota"], happy(account_list=[orca_cli.OrcaError("boom")]))
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertEqual(lines["CODEX_STATE"], "unknown")
+        self.assertEqual(self.ask(happy(account_list=[orca_cli.OrcaError("boom")]))[0], ask_codex.EXIT_UNAVAILABLE)
+        fake = happy(account_list=[orca_cli.OrcaError("boom")])
+        self.assertEqual(self.ask(fake, "--allow-unknown-quota")[0], ask_codex.EXIT_OK)
+
+    def test_wait_cli_timeout_is_running(self) -> None:
+        code, lines = self.ask(happy(agent_wait=[orca_cli.OrcaTimeout("hung")]))
+        self.assertEqual(code, ask_codex.EXIT_RUNNING)
+        self.assertTrue(Path(lines["STATE_FILE"]).is_file())
+
+    def test_wait_call_has_process_timeout(self) -> None:
+        fake = happy()
+        self.ask(fake)
+        i = next(n for n, c in enumerate(fake.calls) if c[:2] == ["agent", "wait"])
+        self.assertIsNotNone(fake.timeouts[i])
+        self.assertGreater(fake.timeouts[i], 590)
+
+    def test_out_inside_repo_is_not_changed(self) -> None:
+        out = self.repo / "reply.md"
+        code, _ = self.ask(happy(), "--out", str(out))
+        self.assertEqual(code, ask_codex.EXIT_OK)
+        self.assertTrue(out.is_file())
+
+    def test_out_dir_missing_is_usage(self) -> None:
+        fake = happy()
+        code, _ = self.ask(fake, "--out", str(self.state_dir / "no" / "such" / "reply.md"))
+        self.assertEqual(code, ask_codex.EXIT_USAGE)
+        self.assertEqual(fake.called("agent launch"), [])
+
+    def test_state_dir_inside_repo_is_usage(self) -> None:
+        fake = happy()
+        env = {"ORCA_CLI_COMMAND": "orca", "SECOND_OPINION_STATE_DIR": str(self.repo / "tmp")}
+        self.assertEqual(self.ask(fake, env=env)[0], ask_codex.EXIT_USAGE)
+        self.assertEqual(fake.called("agent launch"), [])
+
+    def test_collect_with_broken_state_is_usage(self) -> None:
+        broken = Path(self.tmp.name) / "broken.json"
+        broken.write_text("{}", encoding="utf-8")
+        self.assertEqual(self.run_main(["collect", "--state-file", str(broken)], happy())[0], ask_codex.EXIT_USAGE)
+
+    def test_paths_with_spaces_are_kept(self) -> None:
+        root = Path(self.tmp.name) / "a  b\u3000c"
+        env = {"ORCA_CLI_COMMAND": "orca", "SECOND_OPINION_STATE_DIR": str(root)}
+        _, lines = self.ask(happy(), env=env)
+        self.assertTrue(Path(lines["STATE_FILE"]).is_file())
+        self.assertTrue(Path(lines["REPLY_FILE"]).is_file())
+
+    def test_session_reuse_reports_unknown_model(self) -> None:
+        other = "44444444-4444-4444-8444-444444444444"
+        fake = happy(agent_send=[with_ids("send.json", other, "77777777-7777-4777-8777-777777777777")],
+                     agent_wait=[with_ids("wait_success.json", other, "77777777-7777-4777-8777-777777777777")])
+        _, lines = self.ask(fake, "--session", other)
+        self.assertEqual(lines["MODEL"], "unknown")
+        self.assertEqual(lines["EFFORT"], "unknown")
+
+    def test_empty_reply_fails(self) -> None:
+        def empty(args, fake):
+            return reply_doc(f"\n{fake.marker}")
+
+        self.assertEqual(self.ask(happy(agent_read=[empty]))[0], ask_codex.EXIT_FAILED)
+
+    def test_prompt_not_utf8_is_usage(self) -> None:
+        self.prompt.write_bytes(b"\xff\xfe\x00")
+        self.assertEqual(self.ask(happy())[0], ask_codex.EXIT_USAGE)
+
+    def test_bad_arguments_print_usage(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, lines = self.run_main(["ask"], happy())
+        self.assertEqual(code, ask_codex.EXIT_USAGE)
+        self.assertEqual(lines["RESULT"], "usage")
 
 
 if __name__ == "__main__":

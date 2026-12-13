@@ -70,6 +70,15 @@ class ParseTest(unittest.TestCase):
     def test_parse_wait_refused_has_no_turn(self) -> None:
         self.assertEqual(orca_cli.parse_wait(load("wait_refused.json")), orca_cli.Wait("refused", None, None))
 
+    def test_wait_ids(self) -> None:
+        self.assertEqual(orca_cli.wait_ids(load("wait_success.json")),
+                         ("33333333-3333-4333-8333-333333333333", "11111111-1111-4111-8111-111111111111"))
+        self.assertEqual(orca_cli.wait_ids({"ok": True, "result": {"status": "done"}}), (None, None))
+
+    def test_send_session(self) -> None:
+        self.assertEqual(orca_cli.send_session(load("send.json")), "11111111-1111-4111-8111-111111111111")
+        self.assertIsNone(orca_cli.send_session({"ok": True, "result": {"receipt": {"requestId": "r"}}}))
+
     def test_parse_send_without_request_id_raises(self) -> None:
         with self.assertRaises(orca_cli.OrcaError):
             orca_cli.parse_send({"ok": True, "result": {"status": "accepted"}})
