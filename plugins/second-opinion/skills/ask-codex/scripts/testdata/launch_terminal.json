@@ -1,0 +1,19 @@
+{
+  "id": "aaaaaaaa-0000-4000-8000-000000000002",
+  "ok": true,
+  "result": {
+    "outcome": {
+      "kind": "terminal",
+      "handle": "term_22222222"
+    },
+    "worktreeId": "repo-0000::C:/work/app",
+    "receipt": {
+      "mode": "terminal",
+      "preferred": "structured",
+      "reason": "fallback",
+      "detail": "Chat support could not be checked, so a terminal was started."
+    },
+    "operationId": "1797160957577-00000000000000000000000000000002"
+  },
+  "_meta": { "runtimeId": "runtime-0000" }
+}

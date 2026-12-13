@@ -1,0 +1,9 @@
+{
+  "id": "local",
+  "ok": false,
+  "error": {
+    "code": "invalid_argument",
+    "message": "Unknown TUI agent \"nosuch\""
+  },
+  "_meta": { "runtimeId": null }
+}

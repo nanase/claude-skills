@@ -1,0 +1,11 @@
+{
+  "id": "aaaaaaaa-0000-4000-8000-000000000007",
+  "ok": true,
+  "result": {
+    "agents": [
+      { "id": "claude", "name": "Claude", "default": true },
+      { "id": "codex", "name": "Codex", "default": false }
+    ]
+  },
+  "_meta": { "runtimeId": "runtime-0000" }
+}

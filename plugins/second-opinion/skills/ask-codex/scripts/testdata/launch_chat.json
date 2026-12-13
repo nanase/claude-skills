@@ -1,0 +1,21 @@
+{
+  "id": "aaaaaaaa-0000-4000-8000-000000000001",
+  "ok": true,
+  "result": {
+    "outcome": {
+      "kind": "structured",
+      "sessionId": "11111111-1111-4111-8111-111111111111",
+      "handle": "structured-agent-session-11111111-1111-4111-8111-111111111111",
+      "tabId": "structured-agent-session-11111111-1111-4111-8111-111111111111"
+    },
+    "worktreeId": "repo-0000::C:/work/app",
+    "receipt": {
+      "mode": "structured",
+      "preferred": "structured",
+      "reason": "requested",
+      "detail": "Started a structured chat session, as requested."
+    },
+    "operationId": "1797160957577-00000000000000000000000000000001"
+  },
+  "_meta": { "runtimeId": "runtime-0000" }
+}
