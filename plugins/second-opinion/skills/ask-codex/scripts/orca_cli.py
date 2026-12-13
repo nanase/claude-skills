@@ -197,16 +197,23 @@ def parse_worktree(doc: dict) -> str:
 
 
 def transcript(doc: dict) -> str:
-    """agent read の応答を、役割ごとの見出しを付けた Markdown にする。"""
+    """agent read の応答を Markdown にする。発言は役割の見出しを付け、ツールの呼び出しは 1 行にまとめる。"""
     entries = _result(doc).get("entries")
     if not isinstance(entries, list):
         raise OrcaError("agent read の応答に entries が無い")
-    parts = []
+    blocks: list[str] = []
+    tools: list[str] = []
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        role = str(entry.get("role", "?"))
-        kind = entry.get("kind")
-        heading = role if kind == "message" else f"{role} ({kind})"
-        parts.append(f"## {heading}\n\n{str(entry.get('text', '')).rstrip()}\n")
-    return "\n".join(parts)
+        if entry.get("kind") == "tool":
+            # ツールの呼び出しには本文が無く、名前と状態だけがある
+            tools.append(f"- ツール {entry.get('name', '?')}（{entry.get('state', '?')}）\n")
+            continue
+        if tools:
+            blocks.append("".join(tools))
+            tools = []
+        blocks.append(f"## {entry.get('role', entry.get('kind', '?'))}\n\n{str(entry.get('text', '')).rstrip()}\n")
+    if tools:
+        blocks.append("".join(tools))
+    return "\n".join(blocks)

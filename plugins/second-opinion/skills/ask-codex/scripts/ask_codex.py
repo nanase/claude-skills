@@ -94,7 +94,7 @@ DEFAULT_TIMEOUT = 1800
 WAIT_STEP = 590  # agent wait の --timeout は 600 秒まで
 LONG_PROMPT = 8000
 READ_LIMIT = 50
-TRANSCRIPT_LIMIT = 500
+TRANSCRIPT_LIMIT = 100  # agent read の --limit は 100 まで
 WORKSPACE_PREFIX = "so-"
 
 RULES = """[second-opinion の決まり]

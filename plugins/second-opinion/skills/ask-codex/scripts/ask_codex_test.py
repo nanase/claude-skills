@@ -559,6 +559,12 @@ class AskTest(unittest.TestCase):
         names = [" ".join(c[:2]) for c in fake.calls]
         self.assertLess(len(names) - 1 - names[::-1].index("agent read"), names.index("worktree rm"))
 
+    def test_read_limit_within_orca_max(self) -> None:
+        fake = happy()
+        self.ask(fake)
+        for call in fake.called("agent read"):
+            self.assertLessEqual(int(call[call.index("--limit") + 1]), 100)  # Orca は 100 を超えると断る
+
     def test_failed_removes_workspace(self) -> None:
         fake = happy(agent_wait=[load("wait_refused.json")])
         code, lines = self.ask(fake)

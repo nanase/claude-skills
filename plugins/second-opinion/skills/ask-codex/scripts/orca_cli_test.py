@@ -127,10 +127,15 @@ class ParseTest(unittest.TestCase):
     def test_transcript(self) -> None:
         doc = {"ok": True, "result": {"entries": [
             {"kind": "message", "role": "user", "text": "依頼です"},
-            {"kind": "tool", "role": "assistant", "text": "ls"},
+            {"kind": "tool", "name": "shell", "state": "completed", "shortened": True},
+            {"kind": "tool", "name": "shell", "state": "failed"},
             {"kind": "message", "role": "assistant", "text": "返事です"},
         ]}}
-        self.assertEqual(orca_cli.transcript(doc), "## user\n\n依頼です\n\n## assistant (tool)\n\nls\n\n## assistant\n\n返事です\n")
+        self.assertEqual(orca_cli.transcript(doc), (
+            "## user\n\n依頼です\n\n"
+            "- ツール shell（completed）\n- ツール shell（failed）\n\n"
+            "## assistant\n\n返事です\n"
+        ))
 
 
 class RunJsonTest(unittest.TestCase):

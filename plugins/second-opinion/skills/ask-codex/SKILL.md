@@ -101,3 +101,4 @@ Orca の中では、`quota` で残量を見る。`CODEX_STATE` で次のよう�
 - Orca の CLI には、チャットだけを閉じるコマンドが無い。ワークスペースを `worktree rm` で消すと、その中の Codex のチャットも消える
 - `worktree create` は `--base-branch` を渡さないと `origin/main` から作る。スクリプトは手元の HEAD を渡す
 - 起動しただけで一度も送っていないチャットは、`agent list` に出ない
+- `agent read` の `--limit` は 100 までである。保存するやり取りは直近の 100 件で、長い依頼では最初の依頼文が入らないことがある。返事そのものは `REPLY_FILE` に残る
