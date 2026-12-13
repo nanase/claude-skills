@@ -180,6 +180,9 @@ class CheckTest(unittest.TestCase):
     def test_charref_inside_svg_style_ng(self) -> None:
         self.ng(GOOD + '<svg><style>.a{background:&#117;rl(a.png)}</style></svg>')
 
+    def test_self_closing_style_ng(self) -> None:
+        self.ng(GOOD + '<style/>.a{background:url(a.png)}</style>')
+
     def test_duplicate_attribute_ng(self) -> None:
         self.ng(GOOD + '<img src="x.png" src="data:image/png;base64,AA">')
 

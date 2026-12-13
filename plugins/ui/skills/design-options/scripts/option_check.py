@@ -15,7 +15,8 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
   - src・srcset・poster・data・action・formaction・background が data: だけを読む。xlink:href と、
     SVG の image・use・feImage の href は data: か # だけを指す。animate・set で href を書き換えない
   - href が http:・https:・// で始まる外部を指さない（タブ・改行を除き、\ を / とみなして判定する）
-  - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < と & が無い
+  - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < と & が無い。
+    <style/> のように、中身を持つ要素を / で閉じない
   - --text-file の各行（空行を除く）が、見えている要素の文言と空白を詰めて一致する。
     コメント・style・script・template・title、hidden や display:none の要素の中、属性の値は数えない。
     例外として、placeholder と、ボタンの input の value は見えている文言に数える
@@ -50,6 +51,8 @@ URL_SPACE = "".join(chr(c) for c in range(0x21))
 INVISIBLE = {"style", "script", "template", "title"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 BUTTON_INPUTS = {"button", "submit", "reset"}
+# ブラウザは <style/> と書いても閉じず、後ろを生のテキストとして読む。この検査は閉じたとみなすのでずれる
+RAW_TEXT = {"style", "title", "textarea", "xmp", "noembed", "noframes", "noscript", "plaintext"}
 
 
 def normalize(text: str) -> str:
@@ -140,6 +143,8 @@ class _Scan(HTMLParser):
             self.stack.append((tag, hidden, len(self.chunks)))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in RAW_TEXT:
+            self._add(f"<{tag}/> と閉じている")
         self._check(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
