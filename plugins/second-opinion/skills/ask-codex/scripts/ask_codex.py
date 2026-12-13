@@ -46,6 +46,8 @@ import uuid
 from pathlib import Path
 from typing import Callable, Mapping
 
+# プラグインの置き場や作業ツリーに .pyc を残さない
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orca_cli  # noqa: E402
@@ -99,7 +101,8 @@ class Done(Exception):
 
 
 def _emit(key: str, value: object) -> None:
-    print(f"{key}={' '.join(str(value).split())}")
+    # バックグラウンドで走らせている間も SESSION などを読めるよう、1 行ずつ書き出す
+    print(f"{key}={' '.join(str(value).split())}", flush=True)
 
 
 def _session_ref(session_id: str) -> str:
