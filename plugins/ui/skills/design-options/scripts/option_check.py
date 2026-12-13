@@ -11,9 +11,10 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
 検査する条件:
   - HTML のブロックがちょうど 1 つ
   - script・iframe・object・embed・link・base・meta の refresh・action のある form が無い。
-    xmp・noembed・noframes・noscript・plaintext が無く、title・textarea の中にタグが無い
+    xmp・noembed・noframes・noscript・plaintext が無く、title・textarea の中にタグ・コメントが無い。
+    中に < か > があるコメント・CDATA・処理命令・DOCTYPE 以外の宣言が無い
   - イベントハンドラ（onclick= など）と javascript: を含む値が無い。同じ属性を 2 回書かない
-  - src・srcset・poster・data・action・formaction・background が data: だけを読む。xlink:href と、
+  - src・srcset・poster・data・action・formaction・background・ping などが data: だけを読む。xlink:href と、
     SVG の image・use・feImage の href は data: か # だけを指す。animate・set で href を書き換えない
   - href が http:・https:・// で始まる外部を指さない（タブ・改行を除き、\ を / とみなして判定する）
   - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < と & が無い。
@@ -50,7 +51,10 @@ FORBIDDEN = {
 }
 # 中身を文字として読む要素。この検査は中のタグを要素として読むので、中のタグを断る
 RCDATA = {"title", "textarea"}
-DATA_ONLY = {"src", "srcset", "poster", "data", "action", "formaction", "background"}
+DATA_ONLY = {
+    "src", "srcset", "poster", "data", "action", "formaction", "background",
+    "ping", "manifest", "lowsrc", "dynsrc", "codebase", "archive", "imagesrcset",
+}
 # 文書の中の要素（#id）を指すのはよい
 SVG_REF = {"image", "use", "feimage", "tref"}
 SVG_ANIMATE = {"animate", "set", "animatetransform", "animatemotion"}
@@ -130,7 +134,8 @@ class _Scan(HTMLParser):
             url = re.sub(r"[\t\n\r]", "", value).replace("\\", "/").strip(URL_SPACE)
             if name == "href" and EXTERNAL.match(url):
                 self._add(f"href= が外を指す: {value.strip()}")
-            if name == "style":
+            # SVG の fill="url(...)" のように、属性の値にも CSS の url() を書ける
+            if name == "style" or "url(" in stripped:
                 self._css(value)
         if not self._hidden():
             if values.get("placeholder"):
@@ -144,24 +149,48 @@ class _Scan(HTMLParser):
             or bool(DISPLAY_NONE.search(values.get("style", "")))
         )
 
-    def _inside_rcdata(self, tag: str) -> None:
-        for open_tag, _, _ in self.stack:
-            if open_tag in RCDATA:
-                self._add(f"<{open_tag}> の中にタグ <{tag}> がある")
+    def _rcdata(self) -> str | None:
+        return next((t for t, _, _ in self.stack if t in RCDATA), None)
+
+    def _inside_rcdata(self, what: str) -> None:
+        # ブラウザは対応する閉じタグまでを文字として読むので、中のタグ・コメント・宣言で読み方がずれる
+        open_tag = self._rcdata()
+        if open_tag:
+            self._add(f"<{open_tag}> の中に {what} がある")
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._inside_rcdata(tag)
+        self._inside_rcdata(f"<{tag}>")
         hidden = self._check(tag, attrs)
         if tag not in VOID:
             self.stack.append((tag, hidden, len(self.chunks)))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._inside_rcdata(tag)
+        self._inside_rcdata(f"<{tag}/>")
         if tag in RAW_TEXT:
             self._add(f"<{tag}/> と閉じている")
         self._check(tag, attrs)
 
+    def handle_comment(self, data: str) -> None:
+        self._inside_rcdata("コメント")
+        # <!--> や --!> の終わり方は、ブラウザとこの検査で読み方がずれる
+        if "<" in data or ">" in data:
+            self._add("コメントの中に < か > がある")
+
+    def handle_decl(self, decl: str) -> None:
+        self._inside_rcdata("宣言")
+        if not decl.lower().startswith("doctype"):
+            self._add(f"<!{decl}> がある")
+
+    def unknown_decl(self, data: str) -> None:
+        self._add("CDATA などの宣言がある")
+
+    def handle_pi(self, data: str) -> None:
+        self._add("処理命令（<?…>）がある")
+
     def handle_endtag(self, tag: str) -> None:
+        rcdata = self._rcdata()
+        if rcdata and tag != rcdata:
+            self._inside_rcdata(f"</{tag}>")
         if not any(t == tag for t, _, _ in self.stack):
             return
         # 閉じ忘れの子もここで閉じる

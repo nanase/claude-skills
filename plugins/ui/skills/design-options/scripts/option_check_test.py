@@ -195,6 +195,31 @@ class CheckTest(unittest.TestCase):
         html = '<!DOCTYPE html><html><head><title>設定</title></head><body>' + GOOD + '<textarea>メモ</textarea></body></html>'
         self.assertEqual(self.check(md(html))[0], 0)
 
+    def test_abrupt_comment_ng(self) -> None:
+        self.ng(GOOD + '<!--> <img src="//e.example/a.png"> -->')
+        self.ng(GOOD + '<!---> <img src="//e.example/a.png"> -->')
+        self.ng(GOOD + '<!-- a --!> <img src="//e.example/a.png"> -->')
+
+    def test_plain_comment_ok(self) -> None:
+        self.assertEqual(self.check(md('<!-- 見出し -->' + GOOD))[0], 0)
+
+    def test_cdata_and_pi_ng(self) -> None:
+        self.ng(GOOD + '<svg><![CDATA[ x ]]></svg>')
+        self.ng(GOOD + '<?xml version="1.0"?>')
+
+    def test_ping_ng(self) -> None:
+        self.ng(GOOD + '<a href="#top" ping="https://e.example/p">x</a>')
+
+    def test_svg_presentation_url_ng(self) -> None:
+        self.ng(GOOD + '<svg><rect fill="url(https://e.example/a.svg#g)"/></svg>')
+
+    def test_svg_presentation_fragment_ok(self) -> None:
+        self.assertEqual(self.check(md(GOOD + '<svg><rect fill="url(#g)"/></svg>'))[0], 0)
+
+    def test_comment_or_end_tag_inside_textarea_ng(self) -> None:
+        self.ng(GOOD + '<textarea><!--</textarea><img src="//e.example/a.png">--></textarea>')
+        self.ng(GOOD + '<textarea></p></textarea>')
+
     def test_duplicate_attribute_ng(self) -> None:
         self.ng(GOOD + '<img src="x.png" src="data:image/png;base64,AA">')
 
