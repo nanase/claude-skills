@@ -183,6 +183,18 @@ class CheckTest(unittest.TestCase):
     def test_self_closing_style_ng(self) -> None:
         self.ng(GOOD + '<style/>.a{background:url(a.png)}</style>')
 
+    def test_obsolete_raw_text_elements_ng(self) -> None:
+        for tag in ("xmp", "noembed", "noframes", "noscript", "plaintext"):
+            self.ng(GOOD + f'<{tag}>x</{tag}>')
+
+    def test_tag_inside_textarea_or_title_ng(self) -> None:
+        self.ng(GOOD + '<textarea><b>x</b></textarea>')
+        self.ng('<title><b>x</b></title>' + GOOD)
+
+    def test_title_and_textarea_ok(self) -> None:
+        html = '<!DOCTYPE html><html><head><title>設定</title></head><body>' + GOOD + '<textarea>メモ</textarea></body></html>'
+        self.assertEqual(self.check(md(html))[0], 0)
+
     def test_duplicate_attribute_ng(self) -> None:
         self.ng(GOOD + '<img src="x.png" src="data:image/png;base64,AA">')
 

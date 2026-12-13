@@ -10,7 +10,8 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
 
 検査する条件:
   - HTML のブロックがちょうど 1 つ
-  - script・iframe・object・embed・link・base・meta の refresh・action のある form が無い
+  - script・iframe・object・embed・link・base・meta の refresh・action のある form が無い。
+    xmp・noembed・noframes・noscript・plaintext が無く、title・textarea の中にタグが無い
   - イベントハンドラ（onclick= など）と javascript: を含む値が無い。同じ属性を 2 回書かない
   - src・srcset・poster・data・action・formaction・background が data: だけを読む。xlink:href と、
     SVG の image・use・feImage の href は data: か # だけを指す。animate・set で href を書き換えない
@@ -42,7 +43,13 @@ CSS_IMAGE_SET = re.compile(r"image-set\(", re.IGNORECASE)
 DISPLAY_NONE = re.compile(r"display\s*:\s*none", re.IGNORECASE)
 EXTERNAL = re.compile(r"^(?:https?:|//)", re.IGNORECASE)
 
-FORBIDDEN = {"script", "iframe", "object", "embed", "link", "base", "frame", "frameset"}
+# 中身を生のテキストとして読む古い要素も、ブラウザとこの検査で読み方がずれるので断る
+FORBIDDEN = {
+    "script", "iframe", "object", "embed", "link", "base", "frame", "frameset",
+    "xmp", "noembed", "noframes", "noscript", "plaintext",
+}
+# 中身を文字として読む要素。この検査は中のタグを要素として読むので、中のタグを断る
+RCDATA = {"title", "textarea"}
 DATA_ONLY = {"src", "srcset", "poster", "data", "action", "formaction", "background"}
 # 文書の中の要素（#id）を指すのはよい
 SVG_REF = {"image", "use", "feimage", "tref"}
@@ -137,12 +144,19 @@ class _Scan(HTMLParser):
             or bool(DISPLAY_NONE.search(values.get("style", "")))
         )
 
+    def _inside_rcdata(self, tag: str) -> None:
+        for open_tag, _, _ in self.stack:
+            if open_tag in RCDATA:
+                self._add(f"<{open_tag}> の中にタグ <{tag}> がある")
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._inside_rcdata(tag)
         hidden = self._check(tag, attrs)
         if tag not in VOID:
             self.stack.append((tag, hidden, len(self.chunks)))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._inside_rcdata(tag)
         if tag in RAW_TEXT:
             self._add(f"<{tag}/> と閉じている")
         self._check(tag, attrs)
