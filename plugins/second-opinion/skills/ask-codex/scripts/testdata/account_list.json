@@ -1,0 +1,29 @@
+{
+  "id": "aaaaaaaa-0000-4000-8000-000000000009",
+  "ok": true,
+  "result": {
+    "rateLimits": {
+      "claude": {
+        "provider": "claude",
+        "session": { "usedPercent": 27, "windowMinutes": 300, "resetsAt": 1797160200063, "resetDescription": "20:10" },
+        "weekly": { "usedPercent": 32, "windowMinutes": 10080, "resetsAt": 1797559200063, "resetDescription": "11:00 (金)" },
+        "monthly": null,
+        "updatedAt": 1797157759574,
+        "error": null,
+        "status": "ok",
+        "planType": "max_5x"
+      },
+      "codex": {
+        "provider": "codex",
+        "session": { "usedPercent": 3, "windowMinutes": 300, "resetsAt": 1797173612000, "resetDescription": "23:53" },
+        "weekly": { "usedPercent": 1, "windowMinutes": 10080, "resetsAt": 1797760412000, "resetDescription": "18:53 (日)" },
+        "monthly": null,
+        "planType": "plus",
+        "updatedAt": 1797157760050,
+        "error": null,
+        "status": "ok"
+      }
+    }
+  },
+  "_meta": { "runtimeId": "runtime-0000" }
+}
