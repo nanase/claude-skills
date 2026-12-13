@@ -15,7 +15,7 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
   - src・srcset・poster・data・action・formaction・background が data: だけを読む。xlink:href と、
     SVG の image・use・feImage の href は data: か # だけを指す。animate・set で href を書き換えない
   - href が http:・https:・// で始まる外部を指さない（タブ・改行を除き、\ を / とみなして判定する）
-  - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < が無い
+  - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < と & が無い
   - --text-file の各行（空行を除く）が、見えている要素の文言と空白を詰めて一致する。
     コメント・style・script・template・title、hidden や display:none の要素の中、属性の値は数えない。
     例外として、placeholder と、ボタンの input の value は見えている文言に数える
@@ -156,8 +156,11 @@ class _Scan(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.stack and self.stack[-1][0] == "style":
             # SVG の中の <style> では、ブラウザは中のタグを要素として読む
+            # 文字参照も解くので、&#117;rl( のように url( を隠せる
             if "<" in data:
                 self._add("<style> の中に < がある")
+            if "&" in data:
+                self._add("<style> の中に & がある")
             self._css(data)
         if self._hidden():
             return
