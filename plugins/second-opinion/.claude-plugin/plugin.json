@@ -1,0 +1,7 @@
+{
+  "name": "second-opinion",
+  "description": "Orca から Codex を呼び、デザイン案や判断のセカンドオピニオンをもらう土台",
+  "author": {
+    "name": "Nanase"
+  }
+}

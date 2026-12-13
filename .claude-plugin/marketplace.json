@@ -33,6 +33,11 @@
       "description": "開発を子セッションへ委ねる司令塔と、会話の引き継ぎ、Orca を devcontainer につなぐ手順"
     },
     {
+      "name": "second-opinion",
+      "source": "./plugins/second-opinion",
+      "description": "Orca から Codex を呼び、デザイン案や判断のセカンドオピニオンをもらう土台"
+    },
+    {
       "name": "yomiyasu",
       "source": {
         "source": "github",
