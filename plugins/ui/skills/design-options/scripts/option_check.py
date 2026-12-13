@@ -17,7 +17,7 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
   - src・srcset・poster・data・action・formaction・background・ping などが data: だけを読む。xlink:href と、
     SVG の image・use・feImage の href は data: か # だけを指す。animate・set で href を書き換えない
   - href が http:・https:・// で始まる外部を指さない（タブ・改行を除き、\ を / とみなして判定する）
-  - CSS の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < と & が無い。
+  - CSS（style、fill・stroke・filter・mask・clip-path・marker-*・cursor の値を含む）の url() が data: か # だけを指す。@import・image-set()・エスケープ（\）が無い。<style> の中に < と & が無い。
     <style/> のように、中身を持つ要素を / で閉じない
   - --text-file の各行（空行を除く）が、見えている要素の文言と空白を詰めて一致する。
     コメント・style・script・template・title、hidden や display:none の要素の中、属性の値は数えない。
@@ -58,6 +58,8 @@ DATA_ONLY = {
 # 文書の中の要素（#id）を指すのはよい
 SVG_REF = {"image", "use", "feimage", "tref"}
 SVG_ANIMATE = {"animate", "set", "animatetransform", "animatemotion"}
+# ブラウザが CSS として読み、エスケープも解く SVG の属性。url() を書けるので、値を必ず CSS として検査する
+CSS_ATTRS = {"fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end", "cursor"}
 URL_SPACE = "".join(chr(c) for c in range(0x21))
 INVISIBLE = {"style", "script", "template", "title"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
@@ -135,7 +137,7 @@ class _Scan(HTMLParser):
             if name == "href" and EXTERNAL.match(url):
                 self._add(f"href= が外を指す: {value.strip()}")
             # SVG の fill="url(...)" のように、属性の値にも CSS の url() を書ける
-            if name == "style" or "url(" in stripped:
+            if name == "style" or name in CSS_ATTRS or "url(" in stripped:
                 self._css(value)
         if not self._hidden():
             if values.get("placeholder"):

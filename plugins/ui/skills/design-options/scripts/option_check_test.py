@@ -213,6 +213,10 @@ class CheckTest(unittest.TestCase):
     def test_svg_presentation_url_ng(self) -> None:
         self.ng(GOOD + '<svg><rect fill="url(https://e.example/a.svg#g)"/></svg>')
 
+    def test_svg_presentation_escape_ng(self) -> None:
+        self.ng(GOOD + '<svg><rect fill="u\\72l(https://e.example/a.svg#g)"/></svg>')
+        self.ng(GOOD + '<svg><path marker-end="u\\rl(m.svg#a)"/></svg>')
+
     def test_svg_presentation_fragment_ok(self) -> None:
         self.assertEqual(self.check(md(GOOD + '<svg><rect fill="url(#g)"/></svg>'))[0], 0)
 
