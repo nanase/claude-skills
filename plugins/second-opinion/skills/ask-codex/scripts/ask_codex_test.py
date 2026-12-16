@@ -229,8 +229,8 @@ class AskTest(unittest.TestCase):
         fake = happy()
         self.ask(fake)
         launch = fake.called("agent launch")[0]
-        self.assertEqual(launch[launch.index("--model") + 1], "gpt-6.3-astra")
-        self.assertEqual(launch[launch.index("--effort") + 1], "high")
+        self.assertEqual(launch[launch.index("--model") + 1], "gpt-6.1-terra")
+        self.assertEqual(launch[launch.index("--effort") + 1], "medium")
         self.assertEqual(launch[launch.index("--surface") + 1], "chat")
 
     def test_session_reuse_skips_launch(self) -> None:
@@ -481,6 +481,12 @@ class AskTest(unittest.TestCase):
     def test_out_dir_missing_is_usage(self) -> None:
         fake = happy()
         code, _ = self.ask(fake, "--out", str(self.state_dir / "no" / "such" / "reply.md"))
+        self.assertEqual(code, ask_codex.EXIT_USAGE)
+        self.assertEqual(fake.called("agent launch"), [])
+
+    def test_out_is_directory_is_usage(self) -> None:
+        fake = happy()
+        code, _ = self.ask(fake, "--out", str(self.child.parent))
         self.assertEqual(code, ask_codex.EXIT_USAGE)
         self.assertEqual(fake.called("agent launch"), [])
 

@@ -5,11 +5,11 @@
   python3 ask_codex.py quota
       Codex と Claude の使用率とリセットの時刻を出す。CODEX_STATE は usable・exhausted・unknown のどれか。
   python3 ask_codex.py ask --prompt-file <依頼文> [--model <id>] [--effort <level>] [--timeout <秒>]
-                           [--session <orca_session_id>] [--allow-unknown-quota] [--keep] [--out <返事の置き場>]
+                           [--session <orca_session_id>] [--allow-unknown-quota] [--keep] [--out <返事のファイル>]
       今の作業ツリーの子として so-<乱数> のワークスペースを手元の HEAD から作り、そこで Codex を起動して
       依頼文を渡し、返事を REPLY_FILE に書く。--session を渡すと、新しく起動せず同じチャットへ送る。
       使用率を判定できないときは止まる。人が頼んだときだけ --allow-unknown-quota で進める。
-  python3 ask_codex.py collect --state-file <STATE_FILE> [--timeout <秒>] [--out <返事の置き場>]
+  python3 ask_codex.py collect --state-file <STATE_FILE> [--timeout <秒>] [--out <返事のファイル>]
       ask が時間切れ（RESULT=running）で終わったものを、続きから待って回収する。
   python3 ask_codex.py close --state-file <STATE_FILE>
       --keep で残した子のワークスペースを、やり取りを保存してから消す。
@@ -23,14 +23,14 @@
 消すのは、このスクリプトが作った so- のワークスペースだけである。--session で本体の作業ツリーのチャットを
 使ったときは、何も消さない（CLEANUP=none）。
 
-既定は --model gpt-6.3-astra、--effort high、--timeout 1800 である。
+既定は --model gpt-6.1-terra、--effort medium、--timeout 1800 である。
 出力は 1 行 1 項目の KEY=VALUE で、RESULT・REASON・SESSION・REQUEST・MARKER・STATE_FILE・REPLY_FILE・
 MODEL・EFFORT・WORKTREE・TRANSCRIPT_FILE・CLEANUP（removed・kept・none）・CLEANUP_REASON を出す。返事の本文は標準出力に出さず、REPLY_FILE に書く。--session で使い回したときは、
 そのチャットのモデルと推論の強さを知る手段が無いため、MODEL と EFFORT は unknown になる。
 
 終了コード（RESULT）:
   0 ok           返事を受け取れた
-  2 usage        引数の誤り・依頼文を UTF-8 で読めない・控えの置き場がリポジトリの中・--out の置き場が無い・控えの形が違う
+  2 usage        引数の誤り・依頼文を UTF-8 で読めない・控えの置き場がリポジトリの中・--out の置き場が無い・--out がフォルダ・控えの形が違う
   10 unavailable Orca の外・Codex が未導入・枠不足・使用率を判定できない・子のワークスペースを作れない・
                  Codex を起動できない・チャットで開けない
   11 running     時間切れ。Codex はまだ動いている。collect で回収するまで作業ツリーへ書かない
@@ -88,8 +88,8 @@ RESULTS = {
     EXIT_UNEXPECTED: "unexpected",
 }
 
-DEFAULT_MODEL = "gpt-6.3-astra"
-DEFAULT_EFFORT = "high"
+DEFAULT_MODEL = "gpt-6.1-terra"
+DEFAULT_EFFORT = "medium"
 DEFAULT_TIMEOUT = 1800
 WAIT_STEP = 590  # agent wait の --timeout は 600 秒まで
 LONG_PROMPT = 8000
@@ -158,6 +158,8 @@ def _new_state_dir(env: Mapping[str, str], repo: Path) -> Path:
 
 
 def _check_out(out: str | None) -> None:
+    if out and Path(out).is_dir():
+        raise Done(EXIT_USAGE, f"--out にはフォルダでなくファイルのパスを渡してください: {out}")
     if out and not Path(out).parent.is_dir():
         raise Done(EXIT_USAGE, f"--out の置き場がありません: {Path(out).parent}")
 
