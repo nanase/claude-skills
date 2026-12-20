@@ -103,6 +103,8 @@ def check(root):
         for path in sorted((root / folder).rglob("*.md")):
             check_links(path, root, local)
     check_links(root / "README.md", root, local)
+    if (root / "AGENTS.md").is_file():
+        check_links(root / "AGENTS.md", root, local)
     return count
 
 

@@ -132,8 +132,15 @@ Claude Code の認証と利用枠が必要です。空の一時ディレクト�
 
 送信時の終了 0 は阻害する指摘なし、1 は要修正、2 は未完了です。利用制限やタイムアウト、回答形式の不備、作業中の差分変更は未完了として扱います。自動の再試行や別モデルへの切り替えは行いません。モデル名、対象コミット、指摘と対応を PR に記録し、マージ前に GitHub 上の最新の差分と CI を確認します。通常の CI は Claude を起動しません。
 
-### Codex で要件定義を試す
+### Codex で開発スキルを使う
 
-このリポジトリの新しい Codex セッションで `$requirements-define` を指定します。例えば「一覧に検索を追加したい。まず要件だけ詰めたい」と頼むと、実装前に検索対象などを確認します。
+このリポジトリでは、次の 4 件を Claude と Codex で共有しています。新しいセッションで依頼内容に合うものを選びます。Orca の一覧では名前の前に `flow:` が付くことがあります。
 
-`.agents/skills/requirements-define` は [Claude 用のスキル](plugins/flow/skills/requirements-define/SKILL.md) を指す相対シンボリックリンクです。本文は配布元で編集します。リンクを展開できない環境やスキル一覧に出ない場合も、[AGENTS.md](AGENTS.md) にある参照先から本文を読めます。この設定は配布先には適用されません。
+| スキル | 依頼例 |
+|---|---|
+| [requirements-define](plugins/flow/skills/requirements-define/SKILL.md) | 一覧に検索を追加したい。まず要件だけ詰めたい |
+| [reproduce-diagnose](plugins/flow/skills/reproduce-diagnose/SKILL.md) | この不具合の再現手順と原因を調べて。修正はまだしないで |
+| [convention-review](plugins/flow/skills/convention-review/SKILL.md) | この差分が既存の書き方に合っているか確認して |
+| [dev-flow](plugins/flow/skills/dev-flow/SKILL.md) | この機能追加を要件確認からローカルコミットまで進めて |
+
+`.agents/skills/` から配布元のディレクトリを相対リンクで参照します。本文は配布元で編集します。リンクを展開できない場合や一覧に出ない場合は、[AGENTS.md](AGENTS.md) からも本文を開けます。共通検証にはシンボリックリンクを展開できる環境が必要です。[Codex 固有の手順](docs/codex-flow.md) はこのリポジトリだけに適用します。

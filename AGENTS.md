@@ -11,6 +11,10 @@
 
 この運用はこのリポジトリだけに適用する。
 
-## 要件定義
+## Codex での開発スキル
 
-作る範囲や受け入れ条件の解釈によって成果物が変わるときは、`$requirements-define` を使う。一覧に出ない環境では [配布元の本文](plugins/flow/skills/requirements-define/SKILL.md) を直接読む。本文の AskUserQuestion は Codex では利用可能な質問ツールに読み替える。使えない場合は会話で短く尋ねる。
+- 範囲や受け入れ条件の解釈で成果物が変わるときは [requirements-define](plugins/flow/skills/requirements-define/SKILL.md) を使う。AskUserQuestion は使える質問ツールに読み替え、なければ会話で短く尋ねる
+- 調査だけなら [reproduce-diagnose](plugins/flow/skills/reproduce-diagnose/SKILL.md) で再現と原因の特定まで。修正を始めない
+- 規約の確認は [convention-review](plugins/flow/skills/convention-review/SKILL.md)、開発を通しで任された場合は [dev-flow](plugins/flow/skills/dev-flow/SKILL.md) を使う。この 2 件は先に [Codex での手順](docs/codex-flow.md) を読む
+
+一覧にないスキルもリンク先から直接読める。ユーザーが指定した到達点を優先する。「マージ可能まで」ならマージせず、条件の確認までで止まる。
