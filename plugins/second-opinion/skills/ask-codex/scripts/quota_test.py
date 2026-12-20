@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """quota_test.py — quota.py が Codex の残量を 3 つの状態に正しく分けることを確かめる。
 
-`python3 quota_test.py` で走る（Windows では python）。標準ライブラリだけを使い、CI には載せていない。
+`python3 quota_test.py` で走る（Windows では python）。標準ライブラリだけを使う。
 """
 import json
 import sys

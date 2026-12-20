@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pr_findings_test.py — pr_findings.py がレビュー本文の形式の揺れを取りこぼさないことを確かめる。
 
-`python3 pr_findings_test.py` で走る。標準ライブラリだけを使い、CI には載せていない。
+`python3 pr_findings_test.py` で走る。標準ライブラリだけを使う。
 pr_findings.py を触るときに手元で走らせること。
 
 検体は実際のレビュー本文の形式から、判定に効く骨格だけを残して合成してある。testdata/pr_findings/ の
