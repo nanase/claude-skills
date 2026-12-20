@@ -35,15 +35,21 @@ class ReviewTest(unittest.TestCase):
             try:
                 os.chdir(name)
                 runner.git("init", "-q", "--initial-branch=main")
-                for text in ["before", "after"]:
+                for text in ["binary\0", "before", "after"]:
                     Path("sample").write_text(text)
                     runner.git("add", "sample")
                     runner.git("-c", "user.name=test", "-c", "user.email=t@example.invalid",
                                "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + os.devnull,
-                               "commit", "-qm", text)
+                               "commit", "-qm", "fixture")
                 self.assertIn("+after", runner.snapshot("HEAD~1"))
                 with self.assertRaises(ValueError):
                     runner.snapshot("HEAD")
+                with self.assertRaisesRegex(ValueError, "バイナリ"):
+                    runner.snapshot("HEAD~2")
+                Path("sample").write_text("pending")
+                with self.assertRaisesRegex(ValueError, "未コミット"):
+                    runner.snapshot("HEAD~1")
+                Path("sample").write_text("after")
                 Path("other").touch()
                 with self.assertRaises(ValueError):
                     runner.snapshot("HEAD~1")
@@ -68,7 +74,7 @@ class ReviewTest(unittest.TestCase):
                     patch.object(runner, "review", return_value=(self.answer, ["claude"])):
                 self.assertEqual(self.invoke("--send", self.digest), code)
         with patch.object(runner, "snapshot", side_effect=[self.prompt, "changed"]), \
-                patch.object(runner, "review", return_value=({"verdict": "clear"}, ["claude"])):
+                patch.object(runner, "review", return_value=({"verdict": "clear", "summary": "checked"}, ["claude"])):
             self.assertEqual(self.invoke("--send", self.digest), 2)
 
     def test_no_shell_no_tools(self):

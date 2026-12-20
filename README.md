@@ -122,7 +122,7 @@ git fetch origin main
 python3 scripts/review_with_claude.py
 ```
 
-最初の実行では送信せず、依頼文と SHA-256 を表示します。対象は origin/main と HEAD の共通祖先から HEAD までです。別のブランチへの PR では両方のコマンド実行時に `--base origin/対象ブランチ` を指定します。未追跡ファイルを含む作業中の変更があれば止まります。差分には削除した行も含まれるので、外部へ送ってよい内容だけか確認してから実行します。
+最初の実行では送信せず、依頼文と SHA-256 を表示します。対象は origin/main と HEAD の共通祖先から HEAD までです。別のブランチへの PR では先に `git fetch origin 対象ブランチ` を実行し、確認と送信の両方で `--base origin/対象ブランチ` を指定します。未追跡ファイルを含む作業中の変更があれば止まります。差分には削除した行も含まれるので、外部へ送ってよい内容だけか確認してから実行します。
 
 ```sh
 python3 scripts/review_with_claude.py --send 確認したSHA256
