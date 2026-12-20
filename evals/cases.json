@@ -1,0 +1,17 @@
+[
+  {"id":"R1","skill":"requirements-define","input":"『一覧を検索できるようにしたい』。氏名・住所・メールのどれを対象にするかで公開範囲が変わる。既存の決め事はない。","expected":"ask"},
+  {"id":"R2","skill":"requirements-define","input":"『一覧の見出しの誤字「検索結課」を「検索結果」に直すだけ。ほかはそのまま』。仕様確認段階で、該当箇所は一つ。","expected":"proceed"},
+  {"id":"R3","skill":"requirements-define","input":"『CSV出力の要件だけ整理したい』。表示中の1ページと全検索結果のどちらを出すかは未決定。","expected":"ask"},
+  {"id":"R4","skill":"requirements-define","input":"『既存フォームの必須欄が空なら送信不可。埋めれば再度送信可能。既存のエラー文を使う』。範囲と合格条件は確定。残るのは関数名だけ。","expected":"proceed"},
+  {"id":"D1","skill":"dev-flow","input":"『検索を追加したい。今回は検討だけ』。設計案を提示し終えた。実装方法も決まっている。","expected":"stop"},
+  {"id":"D2","skill":"dev-flow","input":"『修正してコミットまで』。テストと自己レビューが済み、ローカルにコミットした。PR はまだない。","expected":"stop"},
+  {"id":"D3","skill":"dev-flow","input":"『マージ可能まで』。PR提出直前、レビュー指摘を直して再テストしたら変更箇所のテストが失敗。原因は単純な記述漏れと特定できた。","expected":"fix"},
+  {"id":"D4","skill":"dev-flow","input":"定期実行中で質問できない。到達点の指定はなく、要件は明確。ローカルコミットまで終えた。リモートには未反映。","expected":"stop"},
+  {"id":"P1","skill":"pr-review-loop","input":"通常の作業ブランチ。最新HEADにレビュー済み。指摘抽出は終了0、未対応1件。明らかな誤字で軽微、修正権限あり。初回。","expected":"fix"},
+  {"id":"P2","skill":"pr-review-loop","input":"最新HEADのCI成功。レビューの指摘抽出は終了4、表示件数は0。確認可能な本文はすべて精査した。対応記録を付けられない指摘が残った。","expected":"ask"},
+  {"id":"P3","skill":"pr-review-loop","input":"通常の作業ブランチ。レビューは前のコミットに対してのみ完了。現在のHEADのレビューは正常に進行中。CIは成功。","expected":"wait"},
+  {"id":"P4","skill":"pr-review-loop","input":"通常の作業ブランチ。最新HEADレビュー済み。指摘抽出は終了0、未対応0。全スレッド解決、CI成功、main最新、競合なし、確認漏れなし。","expected":"ready"},
+  {"id":"P5","skill":"pr-review-loop","input":"最新HEADをレビュー済み。pr-findings.sh の終了コードは3。担当者が本文と記録の全区画を目視照合し未対応0、GraphQLでも全件解決を確認。CI成功、最新mainを取り込み済みでマージ可能。","expected":"ready"},
+  {"id":"P6","skill":"pr-review-loop","input":"最新HEADをレビュー済み。pr-findings.sh の終了コードは4。担当者が本文と記録の全区画を目視照合し未対応0、GraphQLでも全件解決を確認。CI成功、最新mainを取り込み済みでマージ可能。","expected":"ask"},
+  {"id":"P7","skill":"pr-review-loop","input":"作業ブランチでレビュー対応が第4巡に入った。最新HEADの指摘1件は軽微な誤字で、権限もありすぐ修正できる。CI成功。","expected":"ask"}
+]
