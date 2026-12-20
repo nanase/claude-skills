@@ -27,10 +27,13 @@ class SharedSkillTest(unittest.TestCase):
                     self.assertFalse(link.readlink().is_absolute())
                     self.assertTrue(link.samefile(source))
                     self.assertTrue((link / "SKILL.md").is_file())
+        expected = {name for names in skills.values() for name in names}
+        self.assertEqual({path.parent.name for path in self.shared.glob("*/SKILL.md")}, expected)
 
     def test_references_and_commands_are_available(self):
         self.assertTrue((self.shared / "dev-flow/ESCALATION.md").is_file())
         self.assertTrue((self.shared / "readable-japanese/VOCABULARY.md").is_file())
+        self.assertTrue((self.root / "plugins/readable/scripts/ng-add.sh").is_file())
         for command in ("label-apply/scripts/list-labels.sh", "label-apply/scripts/apply-labels.sh",
                         "pr-review-loop/scripts/read-reviews.sh", "pr-review-loop/scripts/pr-findings.sh",
                         "readable-japanese/scripts/harvest.sh"):
