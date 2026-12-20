@@ -40,13 +40,20 @@ python3 scripts/review_with_claude.py --conventions "$examples" --send 確認し
 
 [pr-review-loop](../plugins/flow/skills/pr-review-loop/SKILL.md) の `/loop` がない場合も、確認のたびに GitHub から読み直す。対象の作業ブランチで `pr` に PR 番号を設定する。
 
+まずレビューを取得する。取得に失敗したら判定を保留し、ここで止める。
+
 ```sh
 review=plugins/flow/skills/pr-review-loop/scripts
-"$review/read-reviews.sh" "$pr" &&
-  "$review/pr-findings.sh" "$pr"
+"$review/read-reviews.sh" "$pr"
 ```
 
-1. 取得に失敗したら判定を保留する。`pr-findings.sh` の終了コードは[本文の判定表](../plugins/flow/skills/pr-review-loop/SKILL.md#ループの判定)と照合する。未対応 0 件だけでレビュー済みとは判定しない。返信済みでも未解決のスレッドがあるため、GitHub で解決状態も確認する
+取得に成功したら未対応の指摘を調べる。
+
+```sh
+"$review/pr-findings.sh" "$pr"
+```
+
+1. `pr-findings.sh` の終了コードだけを[本文の判定表](../plugins/flow/skills/pr-review-loop/SKILL.md#ループの判定)と照合する。未対応 0 件だけでレビュー済みとは判定しない。返信済みでも未解決のスレッドがあるため、GitHub で解決状態も確認する
 2. このリポジトリでは PR に記録した独立レビューの対象と最新の差分を照合する。GitHub 上にレビューが付かない場合もこの記録が必要。修正したら再レビューする。依頼中のレビューがあれば結果を待つ
 3. `gh pr checks "$pr" --watch` で CI を確認する。最新の HEAD と main の状態を [dev-flow の主軸 10](../plugins/flow/skills/dev-flow/SKILL.md) に従って確認し、マージ可否を報告して止める
 
