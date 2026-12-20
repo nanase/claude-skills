@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ask_codex_test.py — ask_codex.py の quota・ask・collect が、Orca の応答ごとに正しく終わることを確かめる。
 
-`python3 ask_codex_test.py` で走る（Windows では python）。標準ライブラリと git を使い、CI には載せていない。
+`python3 ask_codex_test.py` で走る（Windows では python）。標準ライブラリと git を使う。
 Orca CLI は偽物に差し替え、testdata/ の応答を返す。作業ツリーは一時フォルダの git リポジトリを使う。
 """
 import contextlib

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rate_limit_status_test.py — rate_limit_status.py が制限の印と分数の揺れを正しく扱うことを確かめる。
 
-`python3 rate_limit_status_test.py` で走る。標準ライブラリだけを使い、CI には載せていない。
+`python3 rate_limit_status_test.py` で走る。標準ライブラリだけを使う。
 rate_limit_status.py を触るときに手元で走らせること。
 
 検体は testdata/rate_limit/ に置いたコメント本文である。制限メッセージは前後の印の間だけを
