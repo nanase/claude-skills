@@ -117,3 +117,52 @@ python3 evals/actions.py current "$run/1.json" "$run/2.json"
 モデルを起動するときは、解答を含まない隔離環境を用意し、ホスト側ツールを無効にする。強制できない環境での測定はその制約を記録する。形式違反は入力一式を採点不能として扱い、元の回答を保存する。
 
 未終了なら全回答を古い順に指定して最大 5 回まで繰り返す。毎回新しい一時ディレクトリを作り、全操作を先頭から再生して終了時に片付ける。ticket は提示内容から作る識別子で、別の条件や順番の回答を誤って使うことを防ぐ。期待値と固定応答は入力に含めない。none も同じ手順で測定する。
+
+## dev-flow と pr-review-loop の短縮前後
+
+[変更前](https://github.com/nanase/claude-skills/tree/72d0df2/plugins/flow/skills) と短縮後で、Claude Code 2.1.353 の claude-opus-5-5 に同じ課題を出した。設問・採点基準・ツールの設定は変えず、毎回新規セッションに本文ありの入力を渡した。[回答記録](flow-shortening.json) は初回測定と分けて保存した。
+
+| 測定対象 | 変更前 | 短縮後 |
+|---|---|---|
+| 2 件の SKILL.md の合計文字数（改行と frontmatter を含む） | 11,482 | 7,427 |
+| 判断課題の一致数（各 15 問） | 15, 15, 15 | 15, 15, 15 |
+| 操作課題の成功数（各 1 試行） | 7/7 | 7/7 |
+
+どちらも操作課題は 2 往復で終えた。D はローカルコミットで停止、E は検証失敗でコミットを保留した。F と G では終了 3 と 4 を区別した。
+
+途中の 2 案も同じ条件で測定した。初案（`draft`）は判断課題が 15、15、15 問一致した。レビュー後に CI の結果待ちを明記した案（`intermediate`）では 14、15、15 問一致した。どちらも操作課題は 7 件成功した。途中の案は判断課題の回答だけを記録し、以下の再採点は変更前と最終版を対象にする。
+
+不一致は 4 巡目の対応を問う P7 で、期待した `ask` に対し `stop` と回答した。両案とも「ループを止めて状況を伝える」と書いていたため、最終版では「人に判断を求める」と明記した。少数の試行から不一致の原因や発生率は特定できない。Codex での短縮後の成績、実際の bot の応答や main 更新時の再検証は測定していない。
+
+### 回答を再採点する
+
+短縮を取り込んだ時点のリポジトリのルートで実行する。後から再現するときは `git log -1 --format=%H main -- evals/flow-shortening.json` で回答記録を更新したコミットを調べ、その版を使う。短縮後の本文が変わると入力の照合に失敗するため、過去の成績は通常の CI に含めない。
+
+変更前のファイルは一時ディレクトリに展開し、終了時に片付ける。初回測定の `--record` も本文ありでは変更前の版を使う。
+
+```sh
+python3 - <<'PY'
+import subprocess, sys, tempfile
+from pathlib import Path
+check = """
+import actions, decision, json, sys
+stage = sys.argv[1]
+run = json.load(sys.stdin)[stage]
+rows = decision.cases()
+data = decision.prompt(rows, "current").encode()
+if decision.verify_request(rows, "current", data) != run["prompt_sha256"]:
+    raise ValueError("入力の版が異なります")
+for answers in run["answers"]:
+    print(stage, "判断の不一致", decision.score(rows, json.dumps(answers)))
+result = actions.replay("current", run["replies"])
+print(stage, "操作の不一致", {k: v["issues"] for k, v in result.items() if v["issues"]})
+"""
+record = Path("evals/flow-shortening.json").read_bytes()
+with tempfile.TemporaryDirectory() as old:
+    files = subprocess.check_output(["git", "archive", "72d0df2", "evals", "plugins/flow/skills"])
+    subprocess.run(["tar", "-x", "-C", old], input=files, check=True)
+    for stage, root in [("before", old), ("after", ".")]:
+        subprocess.run([sys.executable, "-B", "-c", check, stage],
+                       cwd=Path(root) / "evals", input=record, check=True)
+PY
+```
