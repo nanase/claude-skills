@@ -16,7 +16,8 @@ import review_with_claude as runner
 class ReviewTest(unittest.TestCase):
     def setUp(self):
         self.prompt = "review fixture"
-        self.digest = hashlib.sha256(self.prompt.encode()).hexdigest()
+        self.normal = runner.INSTRUCTIONS + runner.OUTPUT + self.prompt
+        self.digest = hashlib.sha256(self.normal.encode()).hexdigest()
         self.answer = {"verdict": "clear", "summary": "checked"}
         self.reply = {"subtype": "success", "is_error": False,
                       "modelUsage": {"claude-example": {}}}
@@ -61,7 +62,7 @@ class ReviewTest(unittest.TestCase):
             with patch.object(sys, "argv", ["review"]), contextlib.redirect_stderr(io.StringIO()), \
                     contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())) as stream:
                 self.assertEqual(runner.main(), 0)
-                self.assertEqual(stream.buffer.getvalue(), self.prompt.encode())
+                self.assertEqual(stream.buffer.getvalue(), self.normal.encode())
             self.assertEqual(self.invoke("--send", "wrong"), 2)
             with patch.dict(os.environ, SKILLS_INDEPENDENT_REVIEW="1"):
                 self.assertEqual(self.invoke("--send", self.digest), 2)
@@ -76,6 +77,43 @@ class ReviewTest(unittest.TestCase):
         with patch.object(runner, "snapshot", side_effect=[self.prompt, "changed"]), \
                 patch.object(runner, "review", return_value=({"verdict": "clear", "summary": "checked"}, ["claude"])):
             self.assertEqual(self.invoke("--send", self.digest), 2)
+
+    def test_convention_review_has_a_separate_preview(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner, "snapshot", return_value=self.prompt):
+            evidence = Path(folder) / "examples.md"
+            evidence.write_text("既存実装 example.py:12", encoding="utf-8")
+            preview = runner.request("main", evidence)
+            self.assertIn("既存実装 example.py:12", preview)
+            self.assertIn(self.prompt, preview)
+            self.assertEqual(runner.request("main", None), self.normal)
+            digest = hashlib.sha256(preview.encode()).hexdigest()
+            args = ("--conventions", str(evidence), "--send", digest)
+            with patch.object(runner, "review", return_value=(self.answer, ["claude"])) as review:
+                with patch.object(sys, "argv", ["review", *args]), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(runner.main(), 0)
+                self.assertEqual(json.loads(out.getvalue())["scope"], "conventions")
+                review.assert_called_once_with(preview)
+            with patch.object(runner, "review") as review:
+                self.assertEqual(self.invoke("--send", digest), 2)
+                evidence.write_text("変更後", encoding="utf-8")
+                self.assertEqual(self.invoke(*args), 2)
+                evidence.write_text(" ", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    runner.request("main", evidence)
+                review.assert_not_called()
+
+    def test_convention_review_rechecks_evidence(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner, "snapshot", return_value=self.prompt):
+            evidence = Path(folder) / "examples.md"
+            evidence.write_text("既存実装", encoding="utf-8")
+            digest = hashlib.sha256(runner.request("main", evidence).encode()).hexdigest()
+
+            def edit(_):
+                evidence.write_text("変更後", encoding="utf-8")
+                return self.answer, ["claude"]
+
+            with patch.object(runner, "review", side_effect=edit):
+                self.assertEqual(self.invoke("--conventions", str(evidence), "--send", digest), 2)
 
     def test_no_shell_no_tools(self):
         def fake(cmd, **kw):
