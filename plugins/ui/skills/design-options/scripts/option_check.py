@@ -79,6 +79,10 @@ def extract_blocks(text: str) -> list[str]:
 class _Scan(HTMLParser):
     """載せられない要素・URL を拾い、見えている要素の文言を集める。"""
 
+    # HTMLParser が title と textarea の中身を文字列にまとめる版でも、
+    # タグやコメントを個別に受け取り、_inside_rcdata で検査する。
+    RCDATA_CONTENT_ELEMENTS = ()
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.found: list[str] = []

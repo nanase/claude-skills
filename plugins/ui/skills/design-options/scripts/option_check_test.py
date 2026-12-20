@@ -191,6 +191,9 @@ class CheckTest(unittest.TestCase):
         self.ng(GOOD + '<textarea><b>x</b></textarea>')
         self.ng('<title><b>x</b></title>' + GOOD)
 
+    def test_escaped_tags_in_rcdata_ok(self) -> None:
+        self.assertEqual(self.check(md(GOOD + '<textarea>&lt;b&gt;と 1 &lt; 2</textarea>'))[0], 0)
+
     def test_title_and_textarea_ok(self) -> None:
         html = '<!DOCTYPE html><html><head><title>設定</title></head><body>' + GOOD + '<textarea>メモ</textarea></body></html>'
         self.assertEqual(self.check(md(html))[0], 0)

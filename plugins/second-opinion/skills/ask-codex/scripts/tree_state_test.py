@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -113,9 +114,22 @@ class SnapshotTest(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "名前付きパイプの無い環境")
     def test_fifo_raises(self) -> None:
-        os.mkfifo(self.repo / "pipe")
-        with self.assertRaises(tree_state.TreeStateError):
-            tree_state.snapshot(self.repo)
+        # Git によっては FIFO を列挙しない。列挙したファイルが
+        # 読み取り前に FIFO に置き換わった場合を再現する。
+        path = self.repo / "pipe"
+        path.touch()
+        git_command = tree_state._git
+
+        def replace_after_listing(repo, *args):
+            result = git_command(repo, *args)
+            if args[0] == "ls-files":
+                path.unlink()
+                os.mkfifo(path)
+            return result
+
+        with patch.object(tree_state, "_git", replace_after_listing):
+            with self.assertRaisesRegex(tree_state.TreeStateError, "pipe"):
+                tree_state.snapshot(self.repo)
 
     def test_ignored_file_is_not_seen(self) -> None:
         (self.repo / ".gitignore").write_bytes(b"*.log\n")
