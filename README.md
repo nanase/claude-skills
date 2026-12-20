@@ -87,3 +87,22 @@ claude plugin install natural-japanese@nanase
 ## 派生先で育ったスキルを戻す
 
 配布したスキルは、そのプロジェクトの事情を吸って育ちます。どのプロジェクトでも効く部分だけをここへ戻す手順は `.claude/skills/skill-export/` にあります。このスキルはここでしか使わないので配布しません。
+
+## このリポジトリを変更するとき
+
+作業ブランチで変更し、PR を作ります。スキル本文や参照先の指示、テストの合格条件、CI の変更は動作に影響するため、別の担当者か別モデルにも差分を見せます。レビューを依頼できないときは PR に未実施と記録します。[改善前の棚卸し](docs/improvement/baseline.md) に検査候補をまとめました。
+
+### 手元で検証する
+
+Python 3.13、Bash、Git、jq を用意します。最初に仮想環境を作ります。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r scripts/requirements.txt
+./scripts/check.sh
+```
+
+次回からは仮想環境を有効にして `./scripts/check.sh` を実行します。マーケットプレイスとスキルの登録情報、Markdown の相対リンク、バッククォートで囲んだ自作プラグインの名前付き参照、Python と Shell の構文、各 `*_test.py` と `*_test.sh` を検査します。外部プラグインの中身や自然言語での呼び出し、固有語の混入は検査しません。派生先からの取り込みでは従来どおり skill-export の verify.sh も使います。
+
+GitHub Actions の check ジョブは各 PR と main への push で同じコマンドを実行します。モデルの起動や実際の PR への書き込みは行いません。macOS で台帳のテストを実行するときは、子プロセスの開始時刻を ps で取得できる環境が必要です。

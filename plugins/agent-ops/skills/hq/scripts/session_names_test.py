@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """session_names_test.py — session_names.py がセッション名を取り違えないことを確かめる。
 
-`python3 session_names_test.py` で走る。標準ライブラリだけを使い、CI には載せていない。
+`python3 session_names_test.py` で走る。標準ライブラリだけを使う。
 session_names.py を触るときに手元で走らせること。
 
 登録簿と会話の記録は、判定に効く項目だけを残して一時ディレクトリに作る。

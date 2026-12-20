@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tree_state_test.py — tree_state.py が Codex の前後の作業ツリーの変化を見落とさないことを確かめる。
 
-`python3 tree_state_test.py` で走る（Windows では python）。標準ライブラリと git を使い、CI には載せていない。
+`python3 tree_state_test.py` で走る（Windows では python）。標準ライブラリと git を使う。
 各テストは一時フォルダに git のリポジトリを作って行う。
 """
 import os
@@ -113,7 +113,18 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(self.changed(tree_state.snapshot(self.repo)), [])
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "名前付きパイプの無い環境")
-    def test_fifo_raises(self) -> None:
+    def test_existing_fifo_follows_git_listing(self) -> None:
+        before = tree_state.snapshot(self.repo)
+        os.mkfifo(self.repo / "pipe")
+        listing = tree_state._git(self.repo, "ls-files", "--others", "--exclude-standard", "-z")
+        if b"pipe" in listing.split(b"\0"):
+            with self.assertRaisesRegex(tree_state.TreeStateError, "通常のファイル"):
+                tree_state.snapshot(self.repo)
+        else:
+            self.assertEqual(self.changed(before), [])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "名前付きパイプの無い環境")
+    def test_fifo_after_listing_raises(self) -> None:
         # Git によっては FIFO を列挙しない。列挙したファイルが
         # 読み取り前に FIFO に置き換わった場合を再現する。
         path = self.repo / "pipe"
@@ -128,7 +139,7 @@ class SnapshotTest(unittest.TestCase):
             return result
 
         with patch.object(tree_state, "_git", replace_after_listing):
-            with self.assertRaisesRegex(tree_state.TreeStateError, "pipe"):
+            with self.assertRaisesRegex(tree_state.TreeStateError, "通常のファイル"):
                 tree_state.snapshot(self.repo)
 
     def test_ignored_file_is_not_seen(self) -> None:

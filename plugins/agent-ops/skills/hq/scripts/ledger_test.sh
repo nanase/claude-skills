@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ledger_test.sh — ledger.sh の add cleanup が、名前の空白の種類に左右されないことを確かめる。
 #
-# `bash ledger_test.sh` で走る。CI には載せていない。ledger.sh の名前の比べ方を触るときに手元で走らせること。
+# `bash ledger_test.sh` で走る。ledger.sh の名前の比べ方を触るときに手元で走らせること。
 # 保管先と登録簿は一時ディレクトリに作り、本物の台帳と登録簿には触れない。
 set -euo pipefail
 

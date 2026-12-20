@@ -79,12 +79,10 @@ def extract_blocks(text: str) -> list[str]:
 class _Scan(HTMLParser):
     """載せられない要素・URL を拾い、見えている要素の文言を集める。"""
 
-    # HTMLParser が title と textarea の中身を文字列にまとめる版でも、
-    # タグやコメントを個別に受け取り、_inside_rcdata で検査する。
-    RCDATA_CONTENT_ELEMENTS = ()
-
-    def __init__(self) -> None:
+    def __init__(self, html: str) -> None:
         super().__init__(convert_charrefs=True)
+        self.html = html
+        self.line_starts = [0] + [m.end() for m in re.finditer("\n", html)]
         self.found: list[str] = []
         self.visible: set[str] = set()
         self.chunks: list[str] = []
@@ -166,6 +164,14 @@ class _Scan(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._inside_rcdata(f"<{tag}>")
+        if tag in RCDATA:
+            # HTMLParser の版によっては中のタグも文字として渡る。
+            # 文字参照の復号前に、閉じタグまでの最初のマークアップを調べる。
+            line, column = self.getpos()
+            start = self.line_starts[line - 1] + column + len(self.get_starttag_text())
+            markup = re.compile(r"<[a-zA-Z!?/]").search(self.html, start)
+            if markup and not re.match(rf"</{tag}(?=[\s/>])", self.html[markup.start():], re.I):
+                self._add(f"<{tag}> の中にタグまたは宣言がある")
         hidden = self._check(tag, attrs)
         if tag not in VOID:
             self.stack.append((tag, hidden, len(self.chunks)))
@@ -228,7 +234,7 @@ class _Scan(HTMLParser):
 
 
 def problems(html: str, texts: list[str]) -> list[str]:
-    scan = _Scan()
+    scan = _Scan(html)
     scan.feed(html)
     scan.close()
     found = list(scan.found)

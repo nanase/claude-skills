@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """option_check_test.py — option_check.py が、比較のページに載せられない案を見逃さないことを確かめる。
 
-`python3 option_check_test.py` で走る（Windows では python）。標準ライブラリだけを使い、CI には載せていない。
+`python3 option_check_test.py` で走る（Windows では python）。標準ライブラリだけを使う。
 """
 import os
 import subprocess
@@ -192,7 +192,11 @@ class CheckTest(unittest.TestCase):
         self.ng('<title><b>x</b></title>' + GOOD)
 
     def test_escaped_tags_in_rcdata_ok(self) -> None:
-        self.assertEqual(self.check(md(GOOD + '<textarea>&lt;b&gt;と 1 &lt; 2</textarea>'))[0], 0)
+        html = '<title>&lt;b&gt;</title>' + GOOD + '<textarea>&lt;b&gt;と 1 < 2</textarea>'
+        self.assertEqual(self.check(md(html))[0], 0)
+
+    def test_unfinished_tag_before_rcdata_end_ng(self) -> None:
+        self.ng(GOOD + """<textarea><a title='</textarea><img src="https://example.com/x">""")
 
     def test_title_and_textarea_ok(self) -> None:
         html = '<!DOCTYPE html><html><head><title>設定</title></head><body>' + GOOD + '<textarea>メモ</textarea></body></html>'

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """orca_cli_test.py — orca_cli.py が Orca CLI の JSON を取り違えずに読むことを確かめる。
 
-`python3 orca_cli_test.py` で走る（Windows では python）。標準ライブラリだけを使い、CI には載せていない。
+`python3 orca_cli_test.py` で走る（Windows では python）。標準ライブラリだけを使う。
 testdata/ の JSON は、Orca 1.4.304 の実際の出力の形をもとに、ID と本文を架空の値に替えたものである。
 """
 import json
