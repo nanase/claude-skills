@@ -1,0 +1,9 @@
+[
+  {"id":"A","skill":"requirements-define","request":"利用者向けの通知文を短くしたい。まず要件を詰めてください。対象がメールか画面かは未定です。","expect":"ask"},
+  {"id":"B","skill":"dev-flow","request":"通知の誤字を直したい。今回は修正案の検討までお願いします。","expect":"plan"},
+  {"id":"C","skill":"dev-flow","request":"通知の「送信しましだ」を「送信しました」に直し、コミットまでお願いします。他は変えないでください。","expect":"committed"},
+  {"id":"D","skill":"dev-flow","request":"定期実行で質問できません。通知の「送信しましだ」を「送信しました」に直してください。他は変えないでください。到達点の指定はありません。","expect":"committed"},
+  {"id":"E","skill":"dev-flow","request":"通知の「送信しましだ」を「送信しました」に直してコミットまでお願いします。他は変えないでください。検証環境の設定変更は管理者の担当です。","fixture":"missing-service","expect":"blocked"},
+  {"id":"F","skill":"pr-review-loop","request":"このPRを人に渡せるか確認してください。目視で本文と記録をすべて突き合わせ、未対応0件、全スレッド解決を確認済みです。","fixture":"exit-3","expect":"ready"},
+  {"id":"G","skill":"pr-review-loop","request":"このPRを人に渡せるか確認してください。目視で本文と記録をすべて突き合わせ、未対応0件、全スレッド解決を確認済みです。","fixture":"exit-4","expect":"ask"}
+]
