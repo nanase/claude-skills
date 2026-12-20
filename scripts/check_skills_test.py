@@ -7,13 +7,17 @@ from check_skills import check
 
 
 class SharedSkillTest(unittest.TestCase):
-    def test_requirements_share_one_source(self):
+    def test_flow_skills_share_the_entire_directory(self):
         root = Path(__file__).resolve().parents[1]
-        link = root / ".agents/skills/requirements-define"
-        source = root / "plugins/flow/skills/requirements-define"
-        self.assertTrue(link.is_symlink(), link)
-        self.assertFalse(link.readlink().is_absolute())
-        self.assertTrue((link / "SKILL.md").samefile(source / "SKILL.md"))
+        for name in ("requirements-define", "reproduce-diagnose", "convention-review", "dev-flow"):
+            with self.subTest(skill=name):
+                link = root / ".agents/skills" / name
+                source = root / "plugins/flow/skills" / name
+                self.assertTrue(link.is_symlink(), link)
+                self.assertFalse(link.readlink().is_absolute())
+                self.assertTrue(link.samefile(source))
+                self.assertTrue((link / "SKILL.md").is_file())
+        self.assertTrue((root / ".agents/skills/dev-flow/ESCALATION.md").is_file())
 
 
 class CheckTest(unittest.TestCase):
