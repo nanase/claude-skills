@@ -111,4 +111,4 @@ python3 -m pip install -r scripts/requirements.txt
 
 GitHub Actions の check ジョブは各 PR と main への push で同じコマンドを実行します。モデルの起動や実際の PR への書き込みは行いません。macOS で台帳のテストを実行するときは、子プロセスの開始時刻を ps で取得できる環境が必要です。
 
-AI が選ぶ行動の比較は[判断の評価手順](evals/README.md)にまとめました。通常の CI は設問と採点処理だけを検証します。
+AI が選ぶ行動の比較は[判断の評価手順](evals/README.md)にまとめました。[ファイル編集と Git 操作の評価](evals/README.md#操作を実行して確かめる)も再生できます。通常の CI は AI を起動せず、評価器をテストします。
