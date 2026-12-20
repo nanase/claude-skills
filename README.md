@@ -134,7 +134,7 @@ Claude Code の認証と利用枠が必要です。空の一時ディレクト�
 
 ### Codex で開発スキルを使う
 
-このリポジトリでは、次の 4 件を Claude と Codex で共有しています。新しいセッションで依頼内容に合うものを選びます。Orca の一覧では名前の前に `flow:` が付くことがあります。
+このリポジトリでは次のスキルを Claude と Codex で共有しています。新しいセッションで依頼内容に合うものを選びます。Orca の一覧では名前の前に `flow:`、`code:`、`readable:` が付くことがあります。
 
 | スキル | 依頼例 |
 |---|---|
@@ -142,5 +142,15 @@ Claude Code の認証と利用枠が必要です。空の一時ディレクト�
 | [reproduce-diagnose](plugins/flow/skills/reproduce-diagnose/SKILL.md) | この不具合の再現手順と原因を調べて。修正はまだしないで |
 | [convention-review](plugins/flow/skills/convention-review/SKILL.md) | この差分が既存の書き方に合っているか確認して |
 | [dev-flow](plugins/flow/skills/dev-flow/SKILL.md) | この機能追加を要件確認からローカルコミットまで進めて |
+| [label-apply](plugins/flow/skills/label-apply/SKILL.md) | PR の内容に合う既存ラベルを付けて |
+| [pr-review-loop](plugins/flow/skills/pr-review-loop/SKILL.md) | PR の指摘に対応してマージ可能か確認して。マージはしないで |
+| [comment-audit](plugins/code/skills/comment-audit/SKILL.md) | 実装と食い違うコメントを報告して。修正はまだしないで |
+| [script-encoding](plugins/code/skills/script-encoding/SKILL.md) | 日本語をパイプで渡しても文字化けしないようにして |
+| [japanese-routing](plugins/readable/skills/japanese-routing/SKILL.md) | PR 本文を書くときに使うスキルを選んで |
+| [readable-japanese](plugins/readable/skills/readable-japanese/SKILL.md) | 引用を残して日本語の表現を整えて |
+| [readable-docs](plugins/readable/skills/readable-docs/SKILL.md) | README の導入手順を読みやすくして |
+| [readable-skill](plugins/readable/skills/readable-skill/SKILL.md) | SKILL.md の説明と手順の重複を減らして |
 
-`.agents/skills/` から配布元のディレクトリを相対リンクで参照します。本文は配布元で編集します。リンクを展開できない場合や一覧に出ない場合は、[AGENTS.md](AGENTS.md) からも本文を開けます。共通検証にはシンボリックリンクを展開できる環境が必要です。[Codex 固有の手順](docs/codex-flow.md) はこのリポジトリだけに適用します。
+`.agents/skills/` から配布元のディレクトリを相対リンクで参照します。本文は配布元で編集します。リンクを展開できない場合や一覧に出ない場合は、上の表から本文を開けます。共通検証にはシンボリックリンクを展開できる環境が必要です。[Codex 固有の手順](docs/codex-flow.md) はこのリポジトリだけに適用します。
+
+文言の修正案を公開して判定を集める `text-review` は Claude の Artifact ツールを使うため、共有対象から外しています。

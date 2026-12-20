@@ -16,5 +16,7 @@
 - 範囲や受け入れ条件の解釈で成果物が変わるときは [requirements-define](plugins/flow/skills/requirements-define/SKILL.md) を使う。AskUserQuestion は使える質問ツールに読み替え、なければ会話で短く尋ねる
 - 調査だけなら [reproduce-diagnose](plugins/flow/skills/reproduce-diagnose/SKILL.md) で再現と原因の特定まで。修正を始めない
 - 規約の確認は [convention-review](plugins/flow/skills/convention-review/SKILL.md)、開発を通しで任された場合は [dev-flow](plugins/flow/skills/dev-flow/SKILL.md) を使う。この 2 件は先に [Codex での手順](docs/codex-flow.md) を読む
+- PR の指摘対応は [pr-review-loop](plugins/flow/skills/pr-review-loop/SKILL.md) と [Codex での確認手順](docs/codex-flow.md#pr-のレビューを確認する) を使う。このスキルの範囲はマージ可能かの判定まで
+- 日本語を書くときは [japanese-routing](plugins/readable/skills/japanese-routing/SKILL.md) で用途に合うスキルを選ぶ
 
-一覧にないスキルもリンク先から直接読める。ユーザーが指定した到達点を優先する。「マージ可能まで」ならマージせず、条件の確認までで止まる。
+一覧にないスキルも [README の依頼例](README.md#codex-で開発スキルを使う) から直接読める。ユーザーが指定した到達点を優先する。「マージ可能まで」ならマージせず、条件の確認までで止まる。

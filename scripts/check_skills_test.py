@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,17 +8,35 @@ from check_skills import check
 
 
 class SharedSkillTest(unittest.TestCase):
-    def test_flow_skills_share_the_entire_directory(self):
-        root = Path(__file__).resolve().parents[1]
-        for name in ("requirements-define", "reproduce-diagnose", "convention-review", "dev-flow"):
-            with self.subTest(skill=name):
-                link = root / ".agents/skills" / name
-                source = root / "plugins/flow/skills" / name
-                self.assertTrue(link.is_symlink(), link)
-                self.assertFalse(link.readlink().is_absolute())
-                self.assertTrue(link.samefile(source))
-                self.assertTrue((link / "SKILL.md").is_file())
-        self.assertTrue((root / ".agents/skills/dev-flow/ESCALATION.md").is_file())
+    root = Path(__file__).resolve().parents[1]
+    shared = root / ".agents/skills"
+
+    def test_skills_share_the_entire_directory(self):
+        skills = {
+            "flow": ("requirements-define", "reproduce-diagnose", "convention-review",
+                     "dev-flow", "label-apply", "pr-review-loop"),
+            "code": ("comment-audit", "script-encoding"),
+            "readable": ("japanese-routing", "readable-japanese", "readable-docs", "readable-skill"),
+        }
+        for plugin, names in skills.items():
+            for name in names:
+                with self.subTest(plugin=plugin, skill=name):
+                    link = self.shared / name
+                    source = self.root / "plugins" / plugin / "skills" / name
+                    self.assertTrue(link.is_symlink(), link)
+                    self.assertFalse(link.readlink().is_absolute())
+                    self.assertTrue(link.samefile(source))
+                    self.assertTrue((link / "SKILL.md").is_file())
+
+    def test_references_and_commands_are_available(self):
+        self.assertTrue((self.shared / "dev-flow/ESCALATION.md").is_file())
+        self.assertTrue((self.shared / "readable-japanese/VOCABULARY.md").is_file())
+        for command in ("label-apply/scripts/list-labels.sh", "label-apply/scripts/apply-labels.sh",
+                        "pr-review-loop/scripts/read-reviews.sh", "pr-review-loop/scripts/pr-findings.sh",
+                        "readable-japanese/scripts/harvest.sh"):
+            with self.subTest(command=command):
+                path = self.shared / command
+                self.assertTrue(path.is_file() and os.access(path, os.X_OK), path)
 
 
 class CheckTest(unittest.TestCase):
