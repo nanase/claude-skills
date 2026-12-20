@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
+from markdown_it import MarkdownIt
 
 
 def manifest(path):
@@ -34,23 +35,27 @@ def check_skill(path):
 
 
 def check_links(path, base, local):
-    fenced = False
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
+    parser = MarkdownIt().enable("table")
+    for block in parser.parse(path.read_text(encoding="utf-8")):
+        if block.type != "inline":
             continue
-        if fenced:
-            continue
-        for ref in re.findall(r"\]\(([^)\s]+)\)", line):
+        number = block.map[0] + 1 if block.map else 1
+        for token in block.children:
+            if token.type == "code_inline":
+                match = re.fullmatch(r"/?([\w-]+):([\w-]+)", token.content)
+                if match:
+                    plugin, skill = match.groups()
+                    if plugin in local and skill not in local[plugin]:
+                        raise ValueError(f"{path}:{number}: 参照先がありません {plugin}:{skill}")
+            if token.type not in ("link_open", "image"):
+                continue
+            ref = token.attrGet("href") or token.attrGet("src") or ""
             url = urlsplit(ref)
             if url.scheme or url.netloc or not url.path:
                 continue
             target = (path.parent / unquote(url.path)).resolve()
             if not target.is_relative_to(base.resolve()) or not target.exists():
                 raise ValueError(f"{path}:{number}: 配布範囲外またはリンク切れ {ref}")
-        for plugin, skill in re.findall(r"`/?([\w-]+):([\w-]+)`", line):
-            if plugin in local and skill not in local[plugin]:
-                raise ValueError(f"{path}:{number}: 参照先がありません {plugin}:{skill}")
 
 
 def check(root):
@@ -94,6 +99,10 @@ def check(root):
         docs = skills if base.name == ".claude" else base
         for path in sorted(docs.rglob("*.md")):
             check_links(path, docs, local)
+    for folder in ("docs", "evals"):
+        for path in sorted((root / folder).rglob("*.md")):
+            check_links(path, root, local)
+    check_links(root / "README.md", root, local)
     return count
 
 

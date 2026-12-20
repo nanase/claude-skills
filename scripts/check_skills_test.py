@@ -12,6 +12,7 @@ class CheckTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         (self.root / ".claude/skills").mkdir(parents=True)
+        (self.root / "README.md").write_text("# test")
         self.market = self.root / ".claude-plugin/marketplace.json"
         self.market.parent.mkdir()
         self.market.write_text(json.dumps({"name": "test", "plugins": [
@@ -36,6 +37,15 @@ class CheckTest(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.skill.write_text(text)
                 check(self.root)
+
+    def test_markdown_examples_and_titled_links(self):
+        readme = self.root / "README.md"
+        example = "````md\n```\n[example](missing)\n```\n````\n`[example](missing)`\n"
+        readme.write_text(example)
+        self.assertEqual(check(self.root), 1)
+        readme.write_text(example + '[doc](absent.md "title")')
+        with self.assertRaisesRegex(ValueError, "absent.md"):
+            check(self.root)
 
     def test_missing_skill(self):
         self.skill.unlink()
