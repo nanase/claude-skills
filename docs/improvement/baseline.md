@@ -8,25 +8,25 @@
 - このリポジトリの .claude/settings.json で有効なのは readable と code。配布版を自動更新するため、作業ブランチ上のファイルを評価するときは必ず読み込み元を確認する
 - Claude Code 2.1.353 と Orca の Codex で調査した。Codex のこのセッションでは自作スキルの自動認識は 0 件。Codex CLI は PATH にない。本文を明示的に渡した評価と自動選択の評価を区別する
 - 全 22 件の frontmatter は name と description のみ。モデル指定、質問、別セッション起動などの固有機能は本文中にある。共通化の際は [Codex の探索先](https://learn.chatgpt.com/docs/build-skills) と [Claude の名前空間](https://code.claude.com/docs/en/skills) を別々に確認する
-- GitHub Actions は有効。ワークフロー、main の保護、適用中のブランチルール、リポジトリ内の Hooks と deny 設定は確認できなかった。端末や組織の設定は評価範囲外
+- GitHub Actions は有効。API で main の protected は false、適用ルールは空。ワークフローとリポジトリ内の Hooks、deny 設定はなかった。端末や組織の設定は評価範囲外
 
 ## スキル別の判断と検査候補
 
-左から、呼び出す場面、判断と依存先、実行結果から確かめる条件を示す。最後の列の「済」は補助プログラムのテストがあることだけを表す。スキルを呼んだときの動作は未測定。
+各スキルの判断、依存先と検査候補を示す。最後の列の「済」は補助プログラムのテストがあることだけを表す。スキルを呼んだときの動作は未測定。
 
 | 所属 | スキル | 判断・依存先・操作 | 検査候補 | 補助テスト |
 |---|---|---|---|---|
 | flow | requirements-define | 範囲が曖昧なら AskUserQuestion で受け入れ条件を確認 | 明確な依頼で再質問しない。変更しない | ー |
-| flow | design-proposal | 戻しづらい設計を選ぶ。別モデルの意見、AskUserQuestion | 合意前に実装しない | ー |
+| flow | design-proposal | 戻しづらい設計を一件ずつ人に提示し採否を聞く。別モデルの意見、AskUserQuestion | 合意前に実装しない | ー |
 | flow | reproduce-diagnose | 隔離した再現環境で原因を特定 | 再現手順と根拠がある。修正しない | ー |
-| flow | dev-flow | 要件・設計から実装、テスト、レビュー、提出まで。EnterWorktree、/code-review、ask-codex、UI 系、pr-review-loop | 到達点を越えない。失敗時に提出しない | ー |
+| flow | dev-flow | 要件・設計から実装、テスト、レビュー、PR がマージ可能になるまで。EnterWorktree、/code-review、ask-codex、UI 系、pr-review-loop | 不可逆な操作・課金・権限変更の前に止まる。到達点を越えない。失敗時に提出しない | ー |
 | flow | convention-review | Agent で規約、既存慣習を照合 | 差分の行と規約の出典がある | ー |
-| flow | label-apply | GitHub からラベルを取得し Issue / PR に付与 | 一覧にないラベルを作らない | ー |
+| flow | label-apply | GitHub からラベルを取得し Issue / PR に付与 | 迷う場合は付けず、新規作成しない | ー |
 | flow | pr-review-loop | /loop、gh で最新レビューを調べ、修正・返信・push | HEAD、未対応件数、終了コード、CI。マージしない | 済 |
 | agent-ops | handoff | 会話と Git から残作業を選び、指定時のみファイル出力 | 完了条件と残件がある。出力先を守る | ー |
-| agent-ops | hq | Orca / VS Code で子に委譲。台帳、Issue、PR を更新 | 二重起動、台帳の整合、子の終了を確認 | 済 |
+| agent-ops | hq | Orca / VS Code で子に委譲。台帳、Issue、PR を更新 | 自分で実装しない。二重起動、台帳の整合、子の終了を確認 | 済 |
 | agent-ops | orca-devcontainer | SSH、Docker、Orca の接続を人が設定 | 接続先と疎通。個人設定を配布しない | ー |
-| code | comment-audit | コメントの意図と実装の不一致を人に示す | 監査だけなら差分なし | ー |
+| code | comment-audit | コードから復元できない情報をコメントや文書に残す。実装との不一致を報告 | 監査だけなら差分なし | ー |
 | code | script-encoding | 非 ASCII の入出力に UTF-8 を指定 | パイプ経由の往復 | ー |
 | readable | japanese-routing | Skill で媒体別に選ぶ。yomiyasu、natural-japanese、nihongo が任意 | 未導入時に readable-japanese で代替 | ー |
 | readable | readable-japanese | 文体、語彙、NG.md、用例抽出 | 引用・コードの保持、禁止語の検査 | ー |
@@ -43,12 +43,12 @@
 
 | 指示の種類 | 根拠と扱い |
 |---|---|
-| 人の判断 | requirements-define の範囲確定と human-check-loop の合否は人に残す |
+| 人の判断 | requirements-define の範囲確定、design-proposal と design-options の選択、text-review と human-check-loop の合否は人に残す |
 | 適用範囲 | dev-flow と convention-review が軽微な文書変更を省略する。このリポジトリでは SKILL.md と参照先の指示、評価基準、CI の変更をレビュー対象にする |
 | 強制できる条件 | PR の必須チェックは GitHub 側、危険な操作は実行権限、構文と整合性は共通検証で扱う。スキル固有の停止条件を全作業の禁止事項にしない |
 | 再発防止 | dev-flow の画面操作の具体例を省く前に、利用先で回帰テストが代替できるか調べる |
 | 重複・モデル差 | japanese-routing の再読、dev-flow と個別スキルの重複は有無を比較するまで維持する |
-| 独立性 | ask-codex の呼び出し元が Codex だと別モデルにならない。相互起動は未検証。レビュー不能は未実施として記録する |
+| 独立性 | ask-codex の呼び出し元が Codex だと別モデルである保証がない。相互起動は未検証。レビュー不能は未実施として記録する |
 
 ## 変更前のテスト結果
 
