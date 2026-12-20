@@ -61,6 +61,11 @@ class CheckTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "absent.md"):
             check(self.root)
 
+    def test_broken_agent_instructions_link(self):
+        (self.root / "AGENTS.md").write_text("[guide](docs/missing.md)")
+        with self.assertRaisesRegex(ValueError, "AGENTS.md.*missing.md"):
+            check(self.root)
+
     def test_missing_skill(self):
         self.skill.unlink()
         with self.assertRaises(FileNotFoundError):

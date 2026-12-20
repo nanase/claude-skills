@@ -17,7 +17,7 @@ git fetch origin main
 python3 scripts/review_with_claude.py --conventions "$examples"
 ```
 
-表示された依頼文の全文を確認する。差分に加えて資料も送るので、機密情報や外部に出せない内容を含めない。確認後に同じ資料で実行する。
+表示された依頼文の全文を確認する。差分に加えて資料も送るので、機密情報や外部に出せない内容を含めない。比較資料を Claude に送信する権限も確認する。許可がない場合は送信せず、規約レビューが必要な差分は人に照合を依頼する。許可がある場合は確認した資料で実行する。
 
 ```sh
 python3 scripts/review_with_claude.py --conventions "$examples" --send 確認したSHA256

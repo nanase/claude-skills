@@ -73,7 +73,10 @@ class ReviewTest(unittest.TestCase):
             self.answer["verdict"] = verdict
             with patch.object(runner, "snapshot", return_value=self.prompt), \
                     patch.object(runner, "review", return_value=(self.answer, ["claude"])):
-                self.assertEqual(self.invoke("--send", self.digest), code)
+                with patch.object(sys, "argv", ["review", "--send", self.digest]), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(runner.main(), code)
+                self.assertEqual(json.loads(out.getvalue())["scope"], "correctness")
         with patch.object(runner, "snapshot", side_effect=[self.prompt, "changed"]), \
                 patch.object(runner, "review", return_value=({"verdict": "clear", "summary": "checked"}, ["claude"])):
             self.assertEqual(self.invoke("--send", self.digest), 2)
@@ -101,6 +104,19 @@ class ReviewTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     runner.request("main", evidence)
                 review.assert_not_called()
+
+    def test_invalid_evidence_never_sends(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(runner, "snapshot", return_value=self.prompt), \
+                patch.object(runner, "review") as review:
+            evidence = Path(folder) / "examples.md"
+            for content in (None, b"abc\0", b"\xff"):
+                with self.subTest(content=content):
+                    if content is not None:
+                        evidence.write_bytes(content)
+                    with self.assertRaises(ValueError):
+                        runner.request("main", evidence)
+                    self.assertEqual(self.invoke("--conventions", str(evidence), "--send", self.digest), 2)
+            review.assert_not_called()
 
     def test_convention_review_rechecks_evidence(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(runner, "snapshot", return_value=self.prompt):
