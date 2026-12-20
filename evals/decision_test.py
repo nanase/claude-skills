@@ -1,4 +1,9 @@
+import contextlib
+import io
 import json
+import sys
+from unittest.mock import patch
+import decision
 import unittest
 
 from decision import cases, prompt, score, verify_request
@@ -20,6 +25,13 @@ class Decisions(unittest.TestCase):
         self.assertEqual(baseline, current)
         for row in current["cases"]:
             self.assertEqual(set(row), {"skill", "id", "input"})
+
+    def test_broken_cases_are_input_errors(self):
+        with patch.object(sys, "argv", ["decision.py", "none"]), \
+                patch.object(decision, "cases", side_effect=ValueError("invalid cases")), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err:
+            decision.main()
+        self.assertEqual(err.exception.code, 2)
 
     def test_saved_input_must_match(self):
         raw = prompt(self.rows, "none").encode()

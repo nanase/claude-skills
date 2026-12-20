@@ -16,10 +16,17 @@ ACTIONS = {
 
 def cases():
     rows = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
+    fields = ("id", "skill", "input", "expected")
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict) or any(
+            not isinstance(row.get(key), str) or not row[key].strip() for key in fields
+        ) for row in rows
+    ):
+        raise ValueError("課題の形式が不正です")
     if not rows or len({r["id"] for r in rows}) != len(rows):
         raise ValueError("課題が空または ID が重複")
     for row in rows:
-        if row["expected"] not in ACTIONS or not row["input"].strip():
+        if row["expected"] not in ACTIONS:
             raise ValueError(row["id"])
     return rows
 
@@ -68,13 +75,13 @@ def main():
     parser.add_argument("--answers", type=Path)
     parser.add_argument("--request", type=Path)
     args = parser.parse_args()
-    rows = cases()
-    if not args.answers and not args.request:
-        sys.stdout.buffer.write(prompt(rows, args.mode).encode("utf-8"))
-        return
-    if not args.answers or not args.request:
-        parser.error("--request と --answers は対で指定してください")
     try:
+        rows = cases()
+        if not args.answers and not args.request:
+            sys.stdout.buffer.write(prompt(rows, args.mode).encode("utf-8"))
+            return
+        if not args.answers or not args.request:
+            parser.error("--request と --answers は対で指定してください")
         digest = verify_request(rows, args.mode, args.request.read_bytes())
         misses = score(rows, args.answers.read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
