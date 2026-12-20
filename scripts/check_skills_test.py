@@ -6,6 +6,16 @@ from pathlib import Path
 from check_skills import check
 
 
+class SharedSkillTest(unittest.TestCase):
+    def test_requirements_share_one_source(self):
+        root = Path(__file__).resolve().parents[1]
+        link = root / ".agents/skills/requirements-define"
+        source = root / "plugins/flow/skills/requirements-define"
+        self.assertTrue(link.is_symlink(), link)
+        self.assertFalse(link.readlink().is_absolute())
+        self.assertTrue((link / "SKILL.md").samefile(source / "SKILL.md"))
+
+
 class CheckTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
