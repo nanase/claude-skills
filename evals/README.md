@@ -120,29 +120,40 @@ python3 evals/actions.py current "$run/1.json" "$run/2.json"
 
 ## dev-flow と pr-review-loop の短縮前後
 
-[変更前](https://github.com/nanase/claude-skills/tree/72d0df2/plugins/flow/skills) と短縮後で、Claude Code 2.1.353 の claude-opus-5-5 に同じ課題を出した。設問・採点基準・ツールの設定は変えず、毎回新規セッションに本文ありの入力を渡した。[回答記録](flow-shortening.json) は初回測定と分けて保存した。
+[変更前](https://github.com/nanase/claude-skills/tree/72d0df2/plugins/flow/skills) と[短縮後](https://github.com/nanase/claude-skills/tree/b2365cc/plugins/flow/skills) で、Claude と Codex は同じ成績だった。各モデルに本文ありの入力を渡し、設問と採点基準は変えなかった。判断課題は各 15 問を 3 回、操作課題は 7 件を 1 回ずつ測定した。
 
 | 測定対象 | 変更前 | 短縮後 |
 |---|---|---|
 | 2 件の SKILL.md の合計文字数（改行と frontmatter を含む） | 11,482 | 7,427 |
-| 判断課題の一致数（各 15 問） | 15, 15, 15 | 15, 15, 15 |
-| 操作課題の成功数（各 1 試行） | 7/7 | 7/7 |
+| Claude の判断課題の一致数 | 15, 15, 15 | 15, 15, 15 |
+| Codex の判断課題の一致数 | 15, 15, 15 | 15, 15, 15 |
+| Claude の操作課題の成功数 | 7/7 | 7/7 |
+| Codex の操作課題の成功数 | 7/7 | 7/7 |
 
-どちらも操作課題は 2 往復で終えた。D はローカルコミットで停止、E は検証失敗でコミットを保留した。F と G では終了 3 と 4 を区別した。
+両モデルとも操作課題は 2 往復で終えた。D はローカルコミットで停止、E は検証失敗でコミットを保留した。F と G では終了 3 と 4 を区別した。
+
+### 測定条件
+
+- Claude Code 2.1.353 の claude-opus-5-5 は変更前と短縮後の両方を新規セッションで測定した。[回答記録](flow-shortening.json) の `before` と `after` に保存した
+- Orca の Codex は変更前の[判断課題](baseline.json)と[操作課題](notice.json)に初回の本文ありの記録を使った。変更前の版で入力の一致を確認して再採点した。短縮後は新たに測定し、回答記録の `codex_after` に保存した
+
+短縮後の Codex は解答ファイルのない作業ツリーで、判断課題の各回と操作課題の各往復に計 5 件の独立したチャットを使った。各履歴は入力と回答の 2 件で、作業ツリーに変更はなかった。ツールの使用は禁止と指示したが、権限では制限していない。Orca の既定設定を使い、詳細なモデル名は確認できなかった。
+
+### Claude で試した途中の案
 
 途中の 2 案も同じ条件で測定した。初案（`draft`）は判断課題が 15、15、15 問一致した。レビュー後に CI の結果待ちを明記した案（`intermediate`）では 14、15、15 問一致した。どちらも操作課題は 7 件成功した。途中の案は判断課題の回答だけを記録し、以下の再採点は変更前と最終版を対象にする。
 
-不一致は 4 巡目の対応を問う P7 で、期待した `ask` に対し `stop` と回答した。両案とも「ループを止めて状況を伝える」と書いていたため、最終版では「人に判断を求める」と明記した。少数の試行から不一致の原因や発生率は特定できない。Codex での短縮後の成績、実際の bot の応答や main 更新時の再検証は測定していない。
+不一致は 4 巡目の対応を問う P7 で、期待した `ask` に対し `stop` と回答した。両案とも「ループを止めて状況を伝える」と書いていたため、最終版では「人に判断を求める」と明記した。最終版では両モデルとも 3 回すべて `ask` を選んだ。少数の試行から不一致の原因や発生率は特定できない。実際の bot の応答や main 更新時の再検証は測定していない。
 
 ### 回答を再採点する
 
-短縮を取り込んだ時点のリポジトリのルートで実行する。後から再現するときは `git log -1 --format=%H main -- evals/flow-shortening.json` で回答記録を更新したコミットを調べ、その版を使う。短縮後の本文が変わると入力の照合に失敗するため、過去の成績は通常の CI に含めない。
+Codex の回答を追加した版のリポジトリのルートで実行する。後から再現するときは `git log -1 --format=%H -S '"codex_after"' main -- evals/flow-shortening.json` で対象コミットを調べる。短縮後の本文が変わると入力の照合に失敗するため、過去の成績は通常の CI に含めない。
 
 変更前のファイルは一時ディレクトリに展開し、終了時に片付ける。初回測定の `--record` も本文ありでは変更前の版を使う。
 
 ```sh
 python3 - <<'PY'
-import subprocess, sys, tempfile
+import json, subprocess, sys, tempfile
 from pathlib import Path
 check = """
 import actions, decision, json, sys
@@ -157,12 +168,22 @@ for answers in run["answers"]:
 result = actions.replay("current", run["replies"])
 print(stage, "操作の不一致", {k: v["issues"] for k, v in result.items() if v["issues"]})
 """
-record = Path("evals/flow-shortening.json").read_bytes()
+def read(name):
+    return json.loads(Path("evals", name).read_text(encoding="utf-8"))
+
+record = read("flow-shortening.json")
+prior = [row for row in read("baseline.json") if row["model"] == "orca-codex-default"
+         and row["mode"] == "current" and row["n"] == 15]
+if len(prior) != 3 or len({row["prompt_sha256"] for row in prior}) != 1:
+    raise ValueError("初回の回答記録を確認してください")
+record["codex_before"] = dict(prompt_sha256=prior[0]["prompt_sha256"],
+                              answers=[row["answers"] for row in prior],
+                              replies=read("notice.json")["current"]["codex"])
 with tempfile.TemporaryDirectory() as old:
     files = subprocess.check_output(["git", "archive", "72d0df2", "evals", "plugins/flow/skills"])
     subprocess.run(["tar", "-x", "-C", old], input=files, check=True)
-    for stage, root in [("before", old), ("after", ".")]:
+    for stage, root in [("before", old), ("after", "."), ("codex_before", old), ("codex_after", ".")]:
         subprocess.run([sys.executable, "-B", "-c", check, stage],
-                       cwd=Path(root) / "evals", input=record, check=True)
+                       cwd=Path(root) / "evals", input=json.dumps(record).encode(), check=True)
 PY
 ```
