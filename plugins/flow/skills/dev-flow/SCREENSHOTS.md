@@ -81,8 +81,10 @@ PR 本文に貼るときも付け直すときも、GitHub にある今の PR 本
 
 - 見た目が変わったら、変更後を撮り直して差し替える
   - PR 本文は、今の本文をファイルに取り、古い画像の URL を新しい画像のパスに書き換えて `edit-body.sh` に渡す
-  - Artifacts は、同じ名前で投稿し直すと新しい版になる
-- 見た目が変わらなくても、Artifacts は `gh pr-artifact edit <PR番号> visual-report --commit <最新のコミットの SHA>` で紐づけ直す
+  - Artifacts は、同じ名前で投稿し直すと新しい版になる。ほかの人の Artifact は、番号を指定して `gh pr-artifact edit` で差し替える
+- 見た目が変わらなくても、Artifacts は `gh pr-artifact edit <PR番号> <Artifact の番号> --commit <最新のコミットの SHA>` で紐づけ直す
+  - 番号は `gh pr-artifact list <PR番号> --commit all` で調べる。名前で選べるのは自分の Artifact だけである
+  - 紐づけ直せなければ、投稿の失敗と同じく、すべての組を PR 本文に貼る
   - 一覧は、既定で最新のコミットに紐づく版を出し、なければ紐づけのない版を出す。古いコミットに紐づく版は出ない
   - 一覧に出ているだけでは最新と判断せず、紐づくコミットの SHA を確かめる
 - Ready にする前に、付いている画像が最新の見た目と合っているか確かめる
