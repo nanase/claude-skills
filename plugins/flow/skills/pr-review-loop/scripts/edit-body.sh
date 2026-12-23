@@ -19,10 +19,13 @@ usage() { echo "使い方: edit-body.sh <本文のファイル> [PR番号] [--at
 
 # gh は、本文の場所から見た参照と --attach のパスを、シンボリックリンクをたどらずに突き合わせる。
 # realpath でリンク先に直すと一致しなくなるため、リンクを残したまま絶対パスにする。
+# リンクの後に .. が続くパスは、畳むと別のファイルを指すことがある。そのときは渡さずに止める。
 abspath() {
-  local dir
+  local dir path
   dir="$(CDPATH= cd -- "$(dirname -- "$1")" && pwd -L)" || return 1
-  printf '%s/%s\n' "${dir%/}" "$(basename -- "$1")"
+  path="${dir%/}/$(basename -- "$1")"
+  [[ "$path" -ef "$1" ]] || { echo "パスを一意に決められません。.. を使わずに渡してください: $1" >&2; return 1; }
+  printf '%s\n' "$path"
 }
 
 [[ $# -ge 1 ]] || usage
@@ -38,13 +41,14 @@ while [[ $# -gt 0 ]]; do
   [[ "$1" == --attach && $# -ge 2 ]] || usage
   [[ -f "$2" ]] || { echo "画像がありません: $2" >&2; exit 2; }
   # この後でディレクトリを移るため、絶対パスにしておく。
-  image="$(abspath "$2")"
+  image="$(abspath "$2")" || exit 2
   ATTACH+=(--attach "$image")
   shift 2
 done
 
 [[ -f "$FILE" ]] || { echo "ファイルがありません: $FILE" >&2; exit 2; }
 [[ -z "$PR" || "$PR" =~ ^[0-9]+$ ]] || { echo "PR 番号は数値で渡してください（現在: $PR）" >&2; exit 2; }
+FILE="$(abspath "$FILE")" || exit 2
 
 # ファイル名が `-` でも標準入力を読まないよう、リダイレクトで渡す。
 if ! grep -q '[^[:space:]]' < "$FILE"; then
@@ -52,7 +56,6 @@ if ! grep -q '[^[:space:]]' < "$FILE"; then
   exit 3
 fi
 
-FILE="$(abspath "$FILE")"
 # gh はリポジトリの特定に git を使うため、打った場所のリポジトリのルートで打つ。
 cd -- "$(git rev-parse --show-toplevel)"
 gh pr edit ${PR:+"$PR"} --body-file "$FILE" ${ATTACH[@]+"${ATTACH[@]}"} || { echo "gh pr edit が失敗しました" >&2; exit 4; }

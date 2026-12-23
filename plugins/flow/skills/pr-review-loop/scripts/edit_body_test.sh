@@ -65,6 +65,11 @@ if [[ -L link.png && -L linkdir ]]; then
   check "画像がシンボリックリンクでもリンク先に直さない" 0 \
     "$(lines pr edit 12 --body-file "$S/body.md" --attach "$S/link.png" --attach "$S/linkdir/target.png")" \
     body.md 12 --attach link.png --attach linkdir/target.png
+  # linkdir/.. の実体は repo で、文字の上で畳むと repo/sub になる。両方に同じ名前のファイルを置く。
+  printf '別の本文\n' > ../body.md
+  : > ../before.png
+  check "リンクの後の .. で別の本文になるときは止める" 2 - linkdir/../body.md 12
+  check "リンクの後の .. で別の画像になるときは止める" 2 - body.md 12 --attach linkdir/../before.png
 else
   echo "skip: シンボリックリンクを作れない環境のため、リンクのケースを試さない"
 fi
