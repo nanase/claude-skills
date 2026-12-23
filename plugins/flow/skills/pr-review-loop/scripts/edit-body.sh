@@ -17,6 +17,14 @@ set -euo pipefail
 
 usage() { echo "使い方: edit-body.sh <本文のファイル> [PR番号] [--attach <画像>]..." >&2; exit 2; }
 
+# gh は、本文の場所から見た参照と --attach のパスを、シンボリックリンクをたどらずに突き合わせる。
+# realpath でリンク先に直すと一致しなくなるため、リンクを残したまま絶対パスにする。
+abspath() {
+  local dir
+  dir="$(CDPATH= cd -- "$(dirname -- "$1")" && pwd -L)" || return 1
+  printf '%s/%s\n' "${dir%/}" "$(basename -- "$1")"
+}
+
 [[ $# -ge 1 ]] || usage
 FILE="$1"
 shift
@@ -30,7 +38,8 @@ while [[ $# -gt 0 ]]; do
   [[ "$1" == --attach && $# -ge 2 ]] || usage
   [[ -f "$2" ]] || { echo "画像がありません: $2" >&2; exit 2; }
   # この後でディレクトリを移るため、絶対パスにしておく。
-  ATTACH+=(--attach "$(realpath -- "$2")")
+  image="$(abspath "$2")"
+  ATTACH+=(--attach "$image")
   shift 2
 done
 
@@ -43,7 +52,7 @@ if ! grep -q '[^[:space:]]' < "$FILE"; then
   exit 3
 fi
 
-FILE="$(realpath -- "$FILE")"
+FILE="$(abspath "$FILE")"
 # gh はリポジトリの特定に git を使うため、打った場所のリポジトリのルートで打つ。
 cd -- "$(git rev-parse --show-toplevel)"
 gh pr edit ${PR:+"$PR"} --body-file "$FILE" ${ATTACH[@]+"${ATTACH[@]}"} || { echo "gh pr edit が失敗しました" >&2; exit 4; }

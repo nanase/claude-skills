@@ -22,6 +22,12 @@ printf '本文\n' > body.md
 printf ' \n\t\n' > blank.md
 : > before.png
 : > 'after 1.png'
+mkdir -p shots ../real
+: > shots/list.png
+: > ../real/target.png
+# リンクを作れない環境（Git Bash の既定など）では複製になる。期待するパスはどちらでも同じ。
+ln -s ../real/target.png link.png
+ln -s ../real linkdir
 
 fails=0
 # check <名前> <期待する終了コード> <期待する gh の引数（呼ばれないときは -）> <edit-body.sh の引数...>
@@ -51,6 +57,13 @@ check "画像は絶対パスで渡す" 0 \
   body.md 12 --attach before.png --attach 'after 1.png'
 check "番号なしで画像あり" 0 \
   "$(lines pr edit --body-file "$S/body.md" --attach "$S/before.png")" body.md --attach before.png
+check "画像が本文と別のディレクトリにある" 0 \
+  "$(lines pr edit 12 --body-file "$S/body.md" --attach "$S/shots/list.png")" body.md 12 --attach shots/list.png
+check "パスの .. は畳む" 0 \
+  "$(lines pr edit 12 --body-file "$S/body.md" --attach "$S/shots/list.png")" ./shots/../body.md 12 --attach ./shots/../shots/list.png
+check "画像がシンボリックリンクでもリンク先に直さない" 0 \
+  "$(lines pr edit 12 --body-file "$S/body.md" --attach "$S/link.png" --attach "$S/linkdir/target.png")" \
+  body.md 12 --attach link.png --attach linkdir/target.png
 check "空白だけの本文は画像があっても止める" 3 - blank.md 12 --attach before.png
 check "画像がない" 2 - body.md 12 --attach none.png
 check "画像の指定がない" 2 - body.md 12 --attach
