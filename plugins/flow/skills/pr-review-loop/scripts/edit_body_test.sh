@@ -72,6 +72,9 @@ check "知らない引数" 2 - body.md 12 --other
 check "引数なし" 2 -
 export GH_EXIT=1
 check "gh の失敗" 4 "$(lines pr edit 12 --body-file "$S/body.md")" body.md 12
+check "画像を渡したときの gh の失敗" 4 \
+  "$(lines pr edit 12 --body-file "$S/body.md" --attach "$S/before.png" --attach "$S/after 1.png")" \
+  body.md 12 --attach before.png --attach 'after 1.png'
 
 [[ "$fails" == 0 ]] || { echo "$fails 件失敗"; exit 1; }
 echo "すべて通った"

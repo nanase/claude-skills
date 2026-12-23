@@ -68,7 +68,7 @@ name: dev-flow
    - コミットメッセージ・PR のタイトルと本文を書く直前に `readable:japanese-routing` を読み直し、表に従って執筆・推敲する
    - 8 の指摘を直して 7 を通し、コミット → push → draft PR 作成の順に進める
    - PR 本文の「自己レビュー」に `/code-review` へ渡した観点を 1 行書く。Codex にも依頼したらモデルと、直さなかった指摘とその理由を記す
-   - UI の見た目を変えたら、変更前後の画像を PR に付ける。写り込みの確認・置き場所・push 後の付け直しは [SCREENSHOTS.md](SCREENSHOTS.md) に従う
+   - UI の見た目を変えたら、変更前後の画像を PR に付ける。投稿の許可・写り込みの確認・置き場所・push 後の付け直しは [SCREENSHOTS.md](SCREENSHOTS.md) に従う
    - 分類ラベルを付ける。Issue がなければ `feature/` 経路で進め、受け入れ条件を PR 本文に明記する
 10. マージ可能まで
     - draft でも push ごとに CI が走る。失敗したら draft のまま手元で再現・修正し、7 を通して 1 回の push にまとめる
