@@ -36,6 +36,7 @@ name: dev-flow
 5. 設計提案［人ゲート］
    - 後戻りしにくい選択肢があるときだけ `design-proposal`
    - 一意なら飛ばす
+   - 人に聞く前に別のモデルの意見を取り、一致すれば採用してよい（[ESCALATION.md](ESCALATION.md)）
 6. 実装
    - 既存実装に倣う
    - UI は確定 HTML/CSS を対象フレームワークへ移す
@@ -96,6 +97,7 @@ name: dev-flow
   - Explore は、読み取りの指示でもリダイレクトで一時ファイルを作ることがある
     - 終わったら `git status` などで残骸を確かめる
 - 書き込み（Edit / Write など）や判断を伴う作業は、Sonnet 系以上にする
+- デザイン案の作成と、UI の見た目の編集を伴う作業は、Opus 系にする
 - スキルが `model:` を明示しているときは、そのスキルに従う（`convention-review`・`visual-review`）
 
 ## bug モード

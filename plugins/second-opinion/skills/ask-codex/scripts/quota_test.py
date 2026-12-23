@@ -67,9 +67,9 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(quota.judge(codex(-1, 0), 80)[0], quota.UNKNOWN)
 
     def test_max_percent_env(self) -> None:
-        self.assertEqual(quota.max_percent({}), 80)
+        self.assertEqual(quota.max_percent({}), 95)
         self.assertEqual(quota.max_percent({"SECOND_OPINION_CODEX_MAX_PERCENT": "60"}), 60)
-        self.assertEqual(quota.max_percent({"SECOND_OPINION_CODEX_MAX_PERCENT": "abc"}), 80)
+        self.assertEqual(quota.max_percent({"SECOND_OPINION_CODEX_MAX_PERCENT": "abc"}), 95)
 
 
 class FormatTest(unittest.TestCase):

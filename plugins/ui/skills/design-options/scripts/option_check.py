@@ -3,7 +3,7 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
 
 使い方（Windows では python3 の代わりに python で打つ）:
   python3 option_check.py <入力> --out <HTML の書き出し先> [--text-file <必ず含む文言の一覧>] [--raw]
-      入力が Markdown（Codex の返事など）なら ```html のブロックを取り出す。--raw なら入力をそのまま HTML とみなす。
+      入力が Markdown なら ```html のブロックを取り出す。--raw なら入力をそのまま HTML とみなす。
       満たさない条件ごとに NG=<理由> を出して終了 1、すべて満たせば OK を出して終了 0。
       ファイルを読めない・UTF-8 でない・書き出せないときは終了 2。
       取り出した HTML は、検査の結果によらず --out に書く（ブロックが 1 つのときだけ）。
@@ -23,7 +23,7 @@ r"""option_check.py — 見た目の案の HTML を取り出し、比較のペ�
     コメント・style・script・template・title、hidden や display:none の要素の中、属性の値は数えない。
     例外として、placeholder と、ボタンの input の value は見えている文言に数える
 
-Claude 案と Codex 案の両方に、同じ条件で使う。満たさない案は黙って直さない。
+並べるすべての案に、同じ条件で使う。
 標準ライブラリだけを使い、Linux・macOS・Windows で動く。
 """
 from __future__ import annotations

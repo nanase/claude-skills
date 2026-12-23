@@ -41,7 +41,7 @@ MODEL・EFFORT・WORKTREE・TRANSCRIPT_FILE・CLEANUP（removed・kept・none）
 
 環境変数:
   ORCA_CLI_COMMAND                  Orca が設定する CLI のパス。無ければ Orca の外とみなす
-  SECOND_OPINION_CODEX_MAX_PERCENT  Codex を使わない使用率の境目（既定 80。これ以上なら枠不足）
+  SECOND_OPINION_CODEX_MAX_PERCENT  Codex を使わない使用率の境目（既定 95。これ以上なら枠不足）
   SECOND_OPINION_STATE_DIR          控えと返事の置き場を作る親（既定は一時フォルダ）。依頼ごとに second-opinion-<乱数> を作る。
                                     リポジトリの中は指定できない
 
