@@ -46,7 +46,7 @@ claude plugin marketplace add https://github.com/nanase/claude-skills.git
 | `flow` | dev-flow, requirements-define, design-proposal, convention-review, reproduce-diagnose, pr-review-loop, label-apply | GitHub で開発する |
 | `ui` | design-options, visual-review, human-check-loop | 画面がある。人が見て判定するケースを回す |
 | `agent-ops` | hq, handoff, orca-devcontainer | 開発を子セッションへ委ねる。Orca を devcontainer につなぐ |
-| `second-opinion` | ask-codex | Orca から Codex にもレビュー・設計判断の意見を聞く。見た目の案を Codex にも作らせる |
+| `second-opinion` | ask-codex | Orca から Codex にもレビュー・設計判断の意見を聞く |
 
 呼び出しは `/flow:dev-flow` の形です。名前が衝突しなければ `/dev-flow` でも通ります。
 

@@ -13,7 +13,7 @@ EXHAUSTED = "exhausted"
 UNKNOWN = "unknown"
 
 LIMIT_ENV = "SECOND_OPINION_CODEX_MAX_PERCENT"
-DEFAULT_LIMIT = 80
+DEFAULT_LIMIT = 95
 
 WINDOWS = (("session", "SESSION", "5 時間枠"), ("weekly", "WEEKLY", "週枠"))
 

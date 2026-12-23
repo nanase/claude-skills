@@ -41,7 +41,7 @@ name: hq
 
 - 子のモデルとエフォートを選べる
   - 子は Sonnet 系・`effort=high` で足りる規模を狙う
-  - 足りないと見たタスクは、Opus 系を勧める（[HANDOFF_STORE.md](HANDOFF_STORE.md)）
+  - 足りないと見たタスクと、UI の見た目を変えるタスクは、Opus 系を勧める（[HANDOFF_STORE.md](HANDOFF_STORE.md)）
 - HQ が消えても子は生き残り、子が消えても HQ から再発行できる
   - サブエージェントは HQ と道連れになり、作り直せない
 - 子の進み具合が独立したセッションとして見える

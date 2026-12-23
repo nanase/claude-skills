@@ -189,10 +189,10 @@ class AskTest(unittest.TestCase):
         self.assertEqual(fake.called("agent launch"), [])
 
     def test_exhausted_is_unavailable(self) -> None:
-        fake = happy(account_list=[account(session=80)])
+        fake = happy(account_list=[account(session=95)])
         code, lines = self.ask(fake)
         self.assertEqual(code, ask_codex.EXIT_UNAVAILABLE)
-        self.assertIn("80%", lines["REASON"])
+        self.assertIn("95%", lines["REASON"])
         self.assertEqual(fake.called("agent launch"), [])
 
     def test_unknown_quota_needs_flag(self) -> None:
