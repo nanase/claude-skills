@@ -60,7 +60,7 @@ name: pr-review-loop
 
 話題ごとにコミットし、検証・push・PR 本文の更新はプロジェクトの提出手順に従う。本文をファイルから差し替えるときは `gh pr edit --body-file` を直接使わず、`scripts/edit-body.sh <ファイル> [PR]` を使う。空白だけのファイルによる本文消失を防げる。終了 3 ならファイルを生成したコマンドの失敗を調べる。
 
-PR に画面の画像が付いているとき、または修正で UI の見た目が変わったときは、push のたびに `dev-flow` の [SCREENSHOTS.md](../dev-flow/SCREENSHOTS.md) に従って画像を付け直す。画像が最新の見た目と合うまで完了にしない。
+PR に画面の画像が付いているとき、または修正で UI の見た目が変わったときは、push のたびに `dev-flow` の [SCREENSHOTS.md](../dev-flow/SCREENSHOTS.md) に従って画像を付け直す。画像が最新の見た目と合うか、人が画像なしでよいと決めるまで完了にせず、「要確認」として止める。
 
 ## CI 失敗への対応
 
