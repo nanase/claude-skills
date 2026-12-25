@@ -26,13 +26,18 @@ HQ がユーザーへ状況を報告するときの形である。手順は [SKI
 - R8 ⏸ S12 本番データに触れる移行を行うか
 
 お願いしたいこと
+- 🗳️ U4 S11 空状態の文言の選択（急ぎ: S11 が答えを待って停止）
+  - https://example.com/compare
+  - 注文が 1 件も無いときに出す文を選んでください
+  - 文言: ア「注文はまだありません」（おすすめ） / イ「最初の注文を追加してください」
 - 🙋 U3 S12 PR #103 を Ready にする
 
   ```sh
   HQ_STORE=/path/to/repo/.claude/handoff /path/to/hq/scripts/run.sh U3 -C /path/to/repo -- gh pr ready 103
   ```
 
-- 🔀 #101 のマージ（S10）
+- 🔀 #101 のマージ（S10）（早めに: マージ後に次の画面へ着手）
+  - https://github.com/example/myapp/pull/101
 - 🔒 #99 のクローズ
 - 🧹 S9 のセッションを閉じる
 ````
