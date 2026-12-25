@@ -20,7 +20,7 @@
 #         [{"name": "試作", "recommend": "C", "options": ["A", "B", "C", "全て不採用"]},
 #          {"name": "ページ名", "options": [{"label": "ア", "text": "道具の一覧"}, {"label": "イ", "text": "道具箱"}]},
 #          {"name": "カード", "multiple": true, "options": ["A", "B", {"label": "全て不採用", "exclusive": true}]}]
-#       options は 2 つ以上。文そのものを選ぶ項目は label と text に分ける。recommend は label で指し、省ける
+#       options は 2 つ以上。文そのものを選ぶ項目は label と text に分ける。recommend は label を 1 つ書き、省ける
 #       multiple を true にした項目は、いくつでも選べる。exclusive は、その中でほかと一緒に選べない選択肢に付ける
 #
 #   add の共通の引数（cleanup のほかで使える。U では -- より前に置く）:
@@ -218,6 +218,7 @@ read_questions() {
               | if has("text") then .text |= word("「" + $name + "」の選択肢の text"; 200) else . end)) as $options
         | ($options | map(.label)) as $labels
         | if ($labels | unique | length) != ($labels | length) then fail("「" + $name + "」に同じ label の選択肢があります") else . end
+        | if (.recommend | type) as $t | $t != "null" and $t != "string" then fail("「" + $name + "」の recommend には label を 1 つだけ書いてください") else . end
         | if (.recommend != null) and (.recommend as $r | $labels | index([$r]) == null) then fail("「" + $name + "」の recommend が選択肢にありません") else . end
         | if ($multiple | not) and any($options[]; .exclusive) then fail("「" + $name + "」の exclusive は、multiple を true にした項目でだけ使えます") else . end
         | {name: $name} + (if $multiple then {multiple: true} else {} end) + (if .recommend != null then {recommend} else {} end) + {options: $options})

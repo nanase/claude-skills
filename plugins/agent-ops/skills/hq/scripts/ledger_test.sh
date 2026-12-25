@@ -99,6 +99,7 @@ refuse "JSON でない項目は受けない" "試作: A" "JSON として読め�
 refuse "空の標準入力は受けない" "" "JSON を 1 つだけ" add ask S1 見出し "${prio[@]}" --questions
 refuse "選択肢が 1 つの項目は受けない" '[{"name":"試作","options":["A"]}]' "2 つ以上" add ask S1 見出し "${prio[@]}" --questions
 refuse "おすすめの打ち間違いを受けない" '[{"name":"試作","recommend":"D","options":["A","B"]}]' "recommend が選択肢にありません" add ask S1 見出し "${prio[@]}" --questions
+refuse "おすすめは 1 つだけ受ける" '[{"name":"カード","multiple":true,"recommend":["A","B"],"options":["A","B","C"]}]' "1 つだけ書いて" add ask S1 見出し "${prio[@]}" --questions
 refuse "同じ選択肢を受けない" '[{"name":"試作","options":["A","A"]}]' "同じ label" add ask S1 見出し "${prio[@]}" --questions
 refuse "multiple の打ち間違いを受けない" '[{"name":"カード","multiple":"yes","options":["A","B"]}]' "true か false" add ask S1 見出し "${prio[@]}" --questions
 refuse "1 つだけ選ぶ項目では exclusive を受けない" '[{"name":"カード","options":["A",{"label":"全て不採用","exclusive":true}]}]' "multiple を true にした項目でだけ" add ask S1 見出し "${prio[@]}" --questions
