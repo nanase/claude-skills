@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ledger.sh — HQ の台帳を扱う。子からの報告（R）と、人へのお願い（🙋 U・🔀・🔒・🧹）を 1 件 1 ファイルで持つ。
+# ledger.sh — HQ の台帳を扱う。子からの報告（R）と、人へのお願い（👀・🗳️・🙋 U・🔀・🔒・🧹）を 1 件 1 ファイルで持つ。
 #
 # 使い方:
 #   ledger.sh [-l 台帳名] next R|U|S
@@ -13,6 +13,20 @@
 #   ledger.sh [-l 台帳名] add close <S番号|-> <issue番号>
 #   ledger.sh [-l 台帳名] add cleanup <S番号> <内部名>
 #       内部名は ListAgents の名前（人に見えるセッション名ではない）。登録簿から pid を引いて持ち、名前が変わっても追える
+#   ledger.sh [-l 台帳名] add ask <S番号> <見出し> --priority <優先度> --reason <理由> [--url <URL>] [--about <説明>]
+#       人に見て答えてもらう依頼を足す。番号は U で、答えは OK か修正の依頼（👀）
+#   ledger.sh [-l 台帳名] add ask <S番号> <見出し> --priority <優先度> --reason <理由> [...] --questions < <JSON のファイル>
+#       案を選んでもらう依頼を足す（🗳️）。選ぶ項目は標準入力から JSON で読む。形は次のとおり
+#         [{"name": "試作", "recommend": "C", "options": ["A", "B", "C", "全て不採用"]},
+#          {"name": "ページ名", "options": [{"label": "ア", "text": "道具の一覧"}, {"label": "イ", "text": "道具箱"}]}]
+#       options は 2 つ以上。文そのものを選ぶ項目は label と text に分ける。recommend は label で指し、省ける
+#
+#   add の共通の引数（cleanup のほかで使える。U では -- より前に置く）:
+#     --priority urgent|soon|anytime   急ぎ・早めに・いつでも。--reason と組で渡す
+#     --reason <理由>                  その優先度にした理由を 1 句で
+#     --url <URL>                      見てほしいページ。http か https だけ
+#     --about <説明>                   何のための依頼で、何を見ればよいか
+#   merge と close は、リモートが GitHub なら URL を自分で組む
 #   ledger.sh [-l 台帳名] list R
 #       未解決の報告を「- R3 ⏸ S2 見出し」の形で出す。⏸ は子が人の判断を待って止まっているもの
 #   ledger.sh [-l 台帳名] list ask
@@ -79,9 +93,11 @@ quote_args() {
 
 write_item() {
   # 引数: ID 種類 S番号 見出し、続けて追加の「キー: 値」行。本文は標準入力から読む
-  local id=$1 kind=$2 sid=$3 title=$4 file
+  local id=$1 kind=$2 sid=$3 title=$4 file tmp
   shift 4
   file="$ledger/$id.md"
+  # 書きかけを Orca のパネルに読ませないよう、書き終えてから名前を付ける
+  tmp=$(mktemp "$ledger/.tmp.XXXXXX")
   # 同じ PR・issue・S番号のお願いを足し直したときは、古い中身を残さず書き直す。
   # 🧹 の pid が古いまま残ると、生きているセッションを閉じたと取り違える。
   {
@@ -93,11 +109,118 @@ write_item() {
     echo "state: open"
     echo "created: $(now)"
     local line
-    for line in "$@"; do echo "$line"; done
+    for line in "$@"; do printf '%s\n' "$line"; done
     echo "---"
     cat
-  } > "$file"
+  } > "$tmp"
+  mv "$tmp" "$file"
   echo "$id"
+}
+
+# 文字数の上限を確かめる。超えた文はパネルで切れるか、出なくなるため
+check_length() {
+  [ "$(jq -rn --arg s "$2" '$s | length')" -le "$3" ] || die "$1 は $3 文字までです"
+}
+
+# 優先度・理由・URL・説明の引数を読み、台帳へ書く行を meta に、残りの引数を rest に入れる。
+# -- より後ろは人が打つコマンドなので読まない。
+meta=() rest=() meta_url="" meta_questions=""
+parse_meta() {
+  local priority="" reason="" about=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --) rest+=("$@"); break ;;
+      --questions) meta_questions=1; shift; continue ;;
+      --priority|--reason|--url|--about)
+        [ -n "${2:-}" ] && [ "$2" != "--" ] || die "$1 には値を渡してください"
+        case "$1" in
+          --priority) priority=$2 ;;
+          --reason) reason=$2 ;;
+          --url) meta_url=$2 ;;
+          --about) about=$2 ;;
+        esac
+        shift 2
+        ;;
+      *) rest+=("$1"); shift ;;
+    esac
+  done
+  if [ -n "$priority$reason" ]; then
+    [[ "$priority" =~ ^(urgent|soon|anytime)$ ]] || die "--priority は urgent・soon・anytime のどれかです（現在: $priority）"
+    [ -n "$reason" ] || die "--priority には --reason で理由を添えてください"
+    check_length --reason "$reason" 200
+    meta+=("priority: $priority" "reason: $reason")
+  fi
+  if [ -n "$meta_url" ]; then
+    [[ "$meta_url" =~ ^https?://[^/[:space:]][^[:space:]]*$ ]] || die "--url は http:// か https:// で始めてください（現在: $meta_url）"
+    check_length --url "$meta_url" 1000
+    meta+=("url: $meta_url")
+  fi
+  if [ -n "$about" ]; then
+    check_length --about "$about" 1000
+    meta+=("about: $about")
+  fi
+}
+
+# gh が見るリポジトリの URL。watch.sh が見張る PR・issue と同じものを指すよう、gh と同じ順で選ぶ。
+# gh repo set-default で決めたもの、無ければ upstream・github・origin の順である。
+gh_remote_url() {
+  local key value name
+  read -r key value < <(git -C "$HQ_STORE" config --get-regexp '^remote\..*\.gh-resolved$' 2>/dev/null) || true
+  if [ -n "${value:-}" ] && [ "$value" != base ]; then
+    echo "https://github.com/${value#github.com/}"
+    return
+  fi
+  key=${key#remote.}
+  for name in ${key:+"${key%.gh-resolved}"} upstream github origin; do
+    git -C "$HQ_STORE" remote get-url "$name" 2>/dev/null && return
+  done
+  return 1
+}
+
+# リモートが GitHub なら、PR か issue の URL を meta に足す。--url を渡されていれば何もしない。
+add_github_url() {
+  local origin
+  [ -z "$meta_url" ] || return 0
+  origin=$(gh_remote_url) || return 0
+  if [[ "$origin" =~ ^(https://([^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]]; then
+    origin=${BASH_REMATCH[3]}
+    meta+=("url: https://github.com/${origin%.git}/$1/$2")
+  fi
+}
+
+# 選ぶ項目の JSON を標準入力から読み、確かめてから 1 行にそろえて出す。
+read_questions() {
+  local out
+  out=$(jq -cs '
+    def fail($m): error("NG:" + $m);
+    def word($what; $max):
+      if type != "string" or test("^\\s*$") then fail($what + "が空です")
+      elif test("[\\n\\r]") then fail($what + "に改行を入れないでください: " + .)
+      elif length > $max then fail($what + "は " + ($max | tostring) + " 文字までです: " + .)
+      else . end;
+    if length != 1 then fail("JSON を 1 つだけ渡してください") else .[0] end
+    | if type != "array" or length == 0 then fail("項目の配列を渡してください") else . end
+    | map(
+        if type != "object" then fail("項目は name と options のあるオブジェクトで書いてください") else . end
+        | (.name | word("項目の name"; 40)) as $name
+        | (.options | if type != "array" or length < 2 then fail("「" + $name + "」の options は 2 つ以上の配列で書いてください") else . end
+          | map(
+              if type == "string" then {label: .}
+              elif type == "object" then {label: .label} + (if has("text") then {text: .text} else {} end)
+              else fail("「" + $name + "」の選択肢は、文字列か label と text で書いてください") end
+              | .label |= word("「" + $name + "」の選択肢の label"; 40)
+              | if has("text") then .text |= word("「" + $name + "」の選択肢の text"; 200) else . end)) as $options
+        | ($options | map(.label)) as $labels
+        | if ($labels | unique | length) != ($labels | length) then fail("「" + $name + "」に同じ label の選択肢があります") else . end
+        | if (.recommend != null) and (.recommend as $r | $labels | index([$r]) == null) then fail("「" + $name + "」の recommend が選択肢にありません") else . end
+        | {name: $name} + (if .recommend != null then {recommend} else {} end) + {options: $options})
+    | if (map(.name) | unique | length) != length then fail("同じ name の項目があります") else . end' 2>&1) || {
+    case "$out" in
+      *NG:*) out=${out#*NG:}; die "--questions: ${out%%$'\n'*}" ;;
+      *) die "--questions: 標準入力を JSON として読めません: ${out%%$'\n'*}" ;;
+    esac
+  }
+  printf '%s' "$out"
 }
 
 add() {
@@ -107,10 +230,33 @@ add() {
   shift 2
   # 採番より前に弾く。弾いた件に番号を使わないため
   [[ "$*" != *$'\n'* ]] || die "見出しとコマンドに改行を入れないでください。台帳の 1 行に収まらなくなります"
+  # 名前の前後の空白をそのまま比べる cleanup だけは、引数を読み替えずに渡す
+  if [ "$kind" != cleanup ]; then
+    parse_meta "$@"
+    set -- ${rest[@]+"${rest[@]}"}
+    [ -z "$meta_questions" ] || [ "$kind" = ask ] || die "--questions は add ask でだけ使えます"
+  fi
   case "$kind" in
     R)
       [ -n "${1:-}" ] || die "見出しを渡してください"
-      write_item "$(next_id R)" R "$sid" "$1"
+      write_item "$(next_id R)" R "$sid" "$1" ${meta[@]+"${meta[@]}"}
+      ;;
+    ask)
+      [ -n "${1:-}" ] || die "見出しを渡してください"
+      [ $# -eq 1 ] || die "add ask の引数が読めません: $2"
+      [[ "${meta[*]-}" == *"priority: "* ]] || die "add ask には --priority と --reason が要ります"
+      check_length 見出し "$1" 200
+      local form=approve questions
+      if [ -n "$meta_questions" ]; then
+        questions=$(read_questions)
+        form=choose
+        meta+=("questions: $questions")
+      elif [ ! -t 0 ] && IFS= read -r -t 1 -n 1 _; then
+        # 選択肢が抜けたまま 👀 として人へ出さない
+        die "標準入力に中身があります。選ぶ項目を渡すなら --questions を付けてください"
+      fi
+      # 種類は U のままにする。前からあるパネルや台帳の道具でも、番号と見出しが並ぶ
+      write_item "$(next_id U)" U "$sid" "$1" "ask: $form" "${meta[@]}" < /dev/null
       ;;
     U)
       local title=${1:-} dir="" host=""
@@ -131,7 +277,7 @@ add() {
       id=$(next_id U)
       if [ -n "$host" ]; then
         cmd=$(quote_args "$@")
-        write_item "$id" U "$sid" "$title" "place: host" "command: $cmd" < /dev/null
+        write_item "$id" U "$sid" "$title" "place: host" "command: $cmd" ${meta[@]+"${meta[@]}"} < /dev/null
       else
         # どこで打たれても HQ の保管先へ書くよう、保管先を前に付けて渡す
         # 人が打つパスは、メインの作業ツリーのものにする。HQ が worktree にいると、
@@ -140,16 +286,20 @@ add() {
         local run="$HQ_STORE/../skills/hq/scripts/run.sh"
         if [ -x "$run" ]; then run=$(cd "$(dirname "$run")" && pwd)/run.sh; else run=$hq_script_dir/run.sh; fi
         cmd=$(quote_args "HQ_STORE=$HQ_STORE" "$run" "$id" -C "$dir" -- "$@")
-        write_item "$id" U "$sid" "$title" "place: local" "command: $cmd" < /dev/null
+        write_item "$id" U "$sid" "$title" "place: local" "command: $cmd" ${meta[@]+"${meta[@]}"} < /dev/null
       fi
       ;;
     merge)
       [[ "${1:-}" =~ ^[0-9]+$ ]] || die "PR 番号を渡してください"
-      write_item "merge-$1" merge "$sid" "#$1 のマージ" "target: $1" < /dev/null
+      [ $# -eq 1 ] || die "add merge の引数が読めません: $2"
+      add_github_url pull "$1"
+      write_item "merge-$1" merge "$sid" "#$1 のマージ" "target: $1" ${meta[@]+"${meta[@]}"} < /dev/null
       ;;
     close)
       [[ "${1:-}" =~ ^[0-9]+$ ]] || die "issue 番号を渡してください"
-      write_item "close-$1" close "$sid" "#$1 のクローズ" "target: $1" < /dev/null
+      [ $# -eq 1 ] || die "add close の引数が読めません: $2"
+      add_github_url issues "$1"
+      write_item "close-$1" close "$sid" "#$1 のクローズ" "target: $1" ${meta[@]+"${meta[@]}"} < /dev/null
       ;;
     cleanup)
       [ "$sid" != "-" ] || die "cleanup には S番号が要ります"
@@ -170,7 +320,7 @@ add() {
       [ -n "$pid" ] || die "$name は登録簿に生きたセッションとして見つかりません。既に閉じている可能性があります"
       write_item "cleanup-$sid" cleanup "$sid" "$sid のセッションを閉じる" "target: $name" "pid: $pid" "procstart: $start" < /dev/null
       ;;
-    *) die "種類は R・U・merge・close・cleanup のどれかです（現在: $kind）" ;;
+    *) die "種類は R・ask・U・merge・close・cleanup のどれかです（現在: $kind）" ;;
   esac
 }
 
@@ -185,6 +335,38 @@ open_items() {
   done | sort -V
 }
 
+# 優先度と理由を「（急ぎ: 理由）」の形で出す。優先度の無い件では何も出さない。
+priority_note() {
+  local label
+  case "$(hq_field "$1" priority)" in
+    urgent) label=急ぎ ;;
+    soon) label=早めに ;;
+    anytime) label=いつでも ;;
+    *) return 0 ;;
+  esac
+  printf '（%s: %s）' "$label" "$(hq_field "$1" reason)"
+}
+
+# 見てほしいページと説明を、入れ子の箇条書きで出す。
+detail_lines() {
+  local url about
+  url=$(hq_field "$1" url)
+  about=$(hq_field "$1" about)
+  [ -z "$url" ] || printf '  - %s\n' "$url"
+  [ -z "$about" ] || printf '  - %s\n' "$about"
+}
+
+# 見て答えてもらう依頼を 1 件出す。
+print_ask() {
+  local f=$1 mark=👀
+  [ "$(hq_field "$f" ask)" = choose ] && mark=🗳️
+  printf -- '- %s %s %s %s%s\n' "$mark" "$(hq_field "$f" id)" "$(hq_field "$f" session)" "$(hq_field "$f" title)" "$(priority_note "$f")"
+  detail_lines "$f"
+  if [ "$mark" = 🗳️ ]; then
+    hq_field "$f" questions | jq -r '.[] | .recommend as $r | "  - \(.name): " + ([.options[] | .label + (if .text then "「\(.text)」" else "" end) + (if .label == $r then "（おすすめ）" else "" end)] | join(" / "))'
+  fi
+}
+
 list() {
   local f
   case "${1:-}" in
@@ -192,22 +374,31 @@ list() {
       while IFS= read -r f; do
         local mark=""
         [ "$(hq_field "$f" state)" = wait ] && mark=" ⏸"
-        printf -- '- %s%s %s %s\n' "$(hq_field "$f" id)" "$mark" "$(hq_field "$f" session)" "$(hq_field "$f" title)"
+        printf -- '- %s%s %s %s%s\n' "$(hq_field "$f" id)" "$mark" "$(hq_field "$f" session)" "$(hq_field "$f" title)" "$(priority_note "$f")"
       done < <(open_items R)
       ;;
     ask)
       while IFS= read -r f; do
-        local note=""
-        [ "$(hq_field "$f" place)" = host ] && note="（別の環境で打ち、終わったら「$(hq_field "$f" id) 打った」と伝えてください）"
-        printf -- '- 🙋 %s %s %s%s\n\n  ```sh\n  %s\n  ```\n\n' "$(hq_field "$f" id)" "$(hq_field "$f" session)" "$(hq_field "$f" title)" "$note" "$(hq_field "$f" command)"
+        [ -z "$(hq_field "$f" ask)" ] || print_ask "$f"
       done < <(open_items U)
       while IFS= read -r f; do
-        printf -- '- 🔀 %s（%s）\n' "$(hq_field "$f" title)" "$(hq_field "$f" session)"
+        [ -z "$(hq_field "$f" ask)" ] || continue
+        local note=""
+        [ "$(hq_field "$f" place)" = host ] && note="（別の環境で打ち、終わったら「$(hq_field "$f" id) 打った」と伝えてください）"
+        printf -- '- 🙋 %s %s %s%s%s\n' "$(hq_field "$f" id)" "$(hq_field "$f" session)" "$(hq_field "$f" title)" "$(priority_note "$f")" "$note"
+        detail_lines "$f"
+        printf -- '\n  ```sh\n  %s\n  ```\n\n' "$(hq_field "$f" command)"
+      done < <(open_items U)
+      while IFS= read -r f; do
+        printf -- '- 🔀 %s（%s）%s\n' "$(hq_field "$f" title)" "$(hq_field "$f" session)" "$(priority_note "$f")"
+        detail_lines "$f"
       done < <(open_items merge-)
       while IFS= read -r f; do
         local s
         s=$(hq_field "$f" session)
-        if [ "$s" = "-" ]; then printf -- '- 🔒 %s\n' "$(hq_field "$f" title)"; else printf -- '- 🔒 %s（%s）\n' "$(hq_field "$f" title)" "$s"; fi
+        if [ "$s" = "-" ]; then s=""; else s="（$s）"; fi
+        printf -- '- 🔒 %s%s%s\n' "$(hq_field "$f" title)" "$s" "$(priority_note "$f")"
+        detail_lines "$f"
       done < <(open_items close-)
       while IFS= read -r f; do
         printf -- '- 🧹 %s\n' "$(hq_field "$f" title)"

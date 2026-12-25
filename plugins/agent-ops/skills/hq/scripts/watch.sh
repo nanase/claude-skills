@@ -9,7 +9,7 @@
 #   U（HQ と同じ環境）  run.sh が置く終了コードのファイル。5 秒ごと
 #   cleanup            登録簿から引いた pid のプロセスが消えたか。5 秒ごと
 #   merge・close       gh で PR・issue の状態。GH_INTERVAL 秒（既定 60）ごと。gh は 1 回 30 秒で打ち切る
-# 別の環境で打つ U は見えないため見張らない。
+# 別の環境で打つ U は見えないため見張らない。見て答えてもらう U（ask の欄があるもの）も、答えが人から届くので見張らない。
 #
 # 出力（標準出力、1 行 1 件）:
 #   EVENT=U3 EXIT=0 LOG=<ログのパス>
@@ -45,7 +45,7 @@ runs=$(hq_runs_dir)
 mkdir -p "$ledger"
 lock="$ledger/.watch.lock.d"
 
-# 見張る対象が台帳に残っているか。別の環境で打つ U は見張れないため数えない。
+# 見張る対象が台帳に残っているか。別の環境で打つ U と、見て答えてもらう U は見張れないため数えない。
 has_targets() {
   local f
   for f in "$ledger"/*.md; do
@@ -53,6 +53,7 @@ has_targets() {
     [ "$(hq_field "$f" state)" = done ] && continue
     [ "$(hq_field "$f" kind)" = R ] && continue
     [ "$(hq_field "$f" place)" = host ] && continue
+    [ -n "$(hq_field "$f" ask)" ] && continue
     return 0
   done
   return 1
@@ -106,6 +107,7 @@ while true; do
     case "$(hq_field "$f" kind)" in
       U)
         [ "$(hq_field "$f" place)" = host ] && continue
+        [ -n "$(hq_field "$f" ask)" ] && continue
         watched=1
         if [ -f "$runs/$id.exit" ]; then
           events+=("EVENT=$id EXIT=$(cat "$runs/$id.exit") LOG=$runs/$id.log")
