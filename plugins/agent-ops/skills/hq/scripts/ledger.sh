@@ -18,8 +18,10 @@
 #   ledger.sh [-l 台帳名] add ask <S番号> <見出し> --priority <優先度> --reason <理由> [...] --questions < <JSON のファイル>
 #       案を選んでもらう依頼を足す（🗳️）。選ぶ項目は標準入力から JSON で読む。形は次のとおり
 #         [{"name": "試作", "recommend": "C", "options": ["A", "B", "C", "全て不採用"]},
-#          {"name": "ページ名", "options": [{"label": "ア", "text": "道具の一覧"}, {"label": "イ", "text": "道具箱"}]}]
+#          {"name": "ページ名", "options": [{"label": "ア", "text": "道具の一覧"}, {"label": "イ", "text": "道具箱"}]},
+#          {"name": "カード", "multiple": true, "options": ["A", "B", {"label": "全て不採用", "exclusive": true}]}]
 #       options は 2 つ以上。文そのものを選ぶ項目は label と text に分ける。recommend は label で指し、省ける
+#       multiple を true にした項目は、いくつでも選べる。exclusive は、その中でほかと一緒に選べない選択肢に付ける
 #
 #   add の共通の引数（cleanup のほかで使える。U では -- より前に置く）:
 #     --priority urgent|soon|anytime   急ぎ・早めに・いつでも。--reason と組で渡す
@@ -198,22 +200,27 @@ read_questions() {
       elif test("[\\n\\r]") then fail($what + "に改行を入れないでください: " + .)
       elif length > $max then fail($what + "は " + ($max | tostring) + " 文字までです: " + .)
       else . end;
+    # 省いたときと false は同じに扱う
+    def flag($what): if . == null then false elif type == "boolean" then . else fail($what + "は true か false で書いてください") end;
     if length != 1 then fail("JSON を 1 つだけ渡してください") else .[0] end
     | if type != "array" or length == 0 then fail("項目の配列を渡してください") else . end
     | map(
         if type != "object" then fail("項目は name と options のあるオブジェクトで書いてください") else . end
         | (.name | word("項目の name"; 40)) as $name
+        | (.multiple | flag("「" + $name + "」の multiple ")) as $multiple
         | (.options | if type != "array" or length < 2 then fail("「" + $name + "」の options は 2 つ以上の配列で書いてください") else . end
           | map(
               if type == "string" then {label: .}
               elif type == "object" then {label: .label} + (if has("text") then {text: .text} else {} end)
+                + (if .exclusive | flag("「" + $name + "」の exclusive ") then {exclusive: true} else {} end)
               else fail("「" + $name + "」の選択肢は、文字列か label と text で書いてください") end
               | .label |= word("「" + $name + "」の選択肢の label"; 40)
               | if has("text") then .text |= word("「" + $name + "」の選択肢の text"; 200) else . end)) as $options
         | ($options | map(.label)) as $labels
         | if ($labels | unique | length) != ($labels | length) then fail("「" + $name + "」に同じ label の選択肢があります") else . end
         | if (.recommend != null) and (.recommend as $r | $labels | index([$r]) == null) then fail("「" + $name + "」の recommend が選択肢にありません") else . end
-        | {name: $name} + (if .recommend != null then {recommend} else {} end) + {options: $options})
+        | if ($multiple | not) and any($options[]; .exclusive) then fail("「" + $name + "」の exclusive は、multiple を true にした項目でだけ使えます") else . end
+        | {name: $name} + (if $multiple then {multiple: true} else {} end) + (if .recommend != null then {recommend} else {} end) + {options: $options})
     | if (map(.name) | unique | length) != length then fail("同じ name の項目があります") else . end' 2>&1) || {
     case "$out" in
       *NG:*) out=${out#*NG:}; die "--questions: ${out%%$'\n'*}" ;;
@@ -363,7 +370,7 @@ print_ask() {
   printf -- '- %s %s %s %s%s\n' "$mark" "$(hq_field "$f" id)" "$(hq_field "$f" session)" "$(hq_field "$f" title)" "$(priority_note "$f")"
   detail_lines "$f"
   if [ "$mark" = 🗳️ ]; then
-    hq_field "$f" questions | jq -r '.[] | .recommend as $r | "  - \(.name): " + ([.options[] | .label + (if .text then "「\(.text)」" else "" end) + (if .label == $r then "（おすすめ）" else "" end)] | join(" / "))'
+    hq_field "$f" questions | jq -r '.[] | .recommend as $r | "  - \(.name)\(if .multiple then "（複数選択可）" else "" end): " + ([.options[] | .label + (if .text then "「\(.text)」" else "" end) + (if .label == $r then "（おすすめ）" else "" end)] | join(" / "))'
   fi
 }
 
