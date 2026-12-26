@@ -99,11 +99,23 @@ refuse "JSON でない項目は受けない" "試作: A" "JSON として読め�
 refuse "空の標準入力は受けない" "" "JSON を 1 つだけ" add ask S1 見出し "${prio[@]}" --questions
 refuse "選択肢が 1 つの項目は受けない" '[{"name":"試作","options":["A"]}]' "2 つ以上" add ask S1 見出し "${prio[@]}" --questions
 refuse "おすすめの打ち間違いを受けない" '[{"name":"試作","recommend":"D","options":["A","B"]}]' "recommend が選択肢にありません" add ask S1 見出し "${prio[@]}" --questions
+refuse "おすすめは 1 つだけ受ける" '[{"name":"カード","multiple":true,"recommend":["A","B"],"options":["A","B","C"]}]' "1 つだけ書いて" add ask S1 見出し "${prio[@]}" --questions
 refuse "同じ選択肢を受けない" '[{"name":"試作","options":["A","A"]}]' "同じ label" add ask S1 見出し "${prio[@]}" --questions
+refuse "multiple の打ち間違いを受けない" '[{"name":"カード","multiple":"yes","options":["A","B"]}]' "true か false" add ask S1 見出し "${prio[@]}" --questions
+refuse "1 つだけ選ぶ項目では exclusive を受けない" '[{"name":"カード","options":["A",{"label":"全て不採用","exclusive":true}]}]' "multiple を true にした項目でだけ" add ask S1 見出し "${prio[@]}" --questions
 refuse "選ぶ項目は add ask でだけ受ける" "" "add ask でだけ" add merge S1 5 --questions
 refuse "--questions の付け忘れを受けない" '[{"name":"試作","options":["A","B"]}]' "--questions を付けて" add ask S1 見出し "${prio[@]}"
 refuse "パネルに出せない長さの URL を受けない" "" "1000 文字まで" add ask S1 見出し "${prio[@]}" --url "https://example.com/$(printf '%01000d' 0)"
 same "弾いた依頼に番号を使わない" 4 "$(cat "$HQ_STORE/counters/U")"
+
+"$ledger" set U2 done
+"$ledger" set U3 done
+multiple='[{"name":"カード","multiple":true,"recommend":"A","options":["A","B",{"label":"全て不採用","exclusive":true}]},{"name":"試作","multiple":false,"options":["A",{"label":"B","exclusive":false}]}]'
+same "複数選べる依頼を足せる" U5 "$(printf '%s' "$multiple" | "$ledger" add ask S41 "カードの選択" "${prio[@]}" --questions)"
+same "複数選べる印と、一緒に選べない印を持つ" '[{"name":"カード","multiple":true,"recommend":"A","options":[{"label":"A"},{"label":"B"},{"label":"全て不採用","exclusive":true}]},{"name":"試作","options":[{"label":"A"},{"label":"B"}]}]' "$(field U5 questions)"
+same "複数選べる項目が一覧で分かる" '- 🗳️ U5 S41 カードの選択（急ぎ: 子が答えを待って停止）
+  - カード（複数選択可）: A（おすすめ） / B / 全て不採用
+  - 試作: A / B' "$("$ledger" list ask)"
 
 for origin in https://github.com/o/r.git git@github.com:o/r.git ssh://git@github.com/o/r https://gitlab.com/o/r.git; do
   repo="$tmp/repo"
