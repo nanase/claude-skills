@@ -12,11 +12,12 @@
   .done/
   0903-1432-auth-retry.md
   ledger/     台帳（LEDGER.md）
+  tasks/      タスクの一覧（LEDGER.md の「タスク（T）」）
   runs/       人が打ったコマンドのログと終了コード
-  counters/   S・R・U の通し番号
+  counters/   S・R・U・T の通し番号
 ```
 
-`ledger/`・`runs/`・`counters/` はスクリプトが作るため、手で用意しなくてよい。
+`ledger/`・`tasks/`・`runs/`・`counters/` はスクリプトが作るため、手で用意しなくてよい。
 
 - 初回だけ `.claude/handoff/.gitignore` を作り、中身を `*` の 1 行にする
   - git 管理するほどのものではないため
