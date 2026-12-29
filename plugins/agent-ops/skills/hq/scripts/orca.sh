@@ -109,16 +109,24 @@ ledger_note() {
 }
 
 # 作業ツリーのブランチの PR がマージされて終わっているか。
-# 開いている PR があるとき、マージの後に push したコミットがあるとき、確かめられないときは、済んでいないとみなす。
+# 開いている PR があるとき、マージした PR に入っていないコミットがあるとき、確かめられないときは、済んでいないとみなす。
 branch_merged() {
-  local branch=$1 states tip
+  local branch=$1 head=$2 states tip sha
   [ -n "$branch" ] || return 1
   states=$(cd "$main_tree" && gh pr list --head "$branch" --state all --limit 200 \
     --json state,headRefOid --jq '.[] | "\(.state) \(.headRefOid)"' 2> /dev/null) || return 1
   grep -q '^MERGED ' <<< "$states" || return 1
   ! grep -q '^OPEN ' <<< "$states" || return 1
   tip=$(git -C "$main_tree" ls-remote --heads origin "$branch" | cut -f1) || return 1
-  [ -z "$tip" ] || grep -Fxq "MERGED $tip" <<< "$states"
+  if [ -n "$tip" ]; then
+    grep -Fxq "MERGED $tip" <<< "$states"
+    return
+  fi
+  # マージでリモートブランチが消えたとき。同じ名前のブランチの前の PR と取り違えないよう、手元の先端で比べる
+  while read -r _ sha; do
+    if [ "$sha" = "$head" ] || git -C "$main_tree" merge-base --is-ancestor "$head" "$sha" 2> /dev/null; then return 0; fi
+  done < <(grep '^MERGED ' <<< "$states")
+  return 1
 }
 
 launch() {
@@ -225,7 +233,7 @@ cleanup() {
       exit 3
     fi
     # この後でリモートブランチを消すので、先に確かめておく
-    if [ -d "$HQ_STORE/tasks" ] && branch_merged "$branch"; then merged=merged; fi
+    if [ -d "$HQ_STORE/tasks" ] && branch_merged "$branch" "$(git -C "$path" rev-parse HEAD)"; then merged=merged; fi
     # キャッシュの中の読み取り専用のファイルは、rm -rf が Permission denied になる
     local cache_dirs="${HQ_CLEANUP_CACHE_DIRS:-}" d
     for d in $cache_dirs; do

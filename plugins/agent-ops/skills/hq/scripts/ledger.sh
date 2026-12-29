@@ -30,7 +30,7 @@
 #     --url <URL>                      見てほしいページ。http か https だけ
 #     --about <説明>                   何のための依頼で、何を見ればよいか
 #     --step <段階>                    担当するタスクの段階を、この依頼の段階へ進める
-#     --task <T番号>                   どのタスクの依頼か。子のタスクが 1 件なら省ける
+#     --task <T番号>                   どのタスクの依頼か。子のタスクが 1 件なら、省いても記録する
 #   merge と close は、リモートが GitHub なら URL を自分で組む
 #   ledger.sh [-l 台帳名] list R
 #       未解決の報告を「- R3 ⏸ S2 見出し」の形で出す。⏸ は子が人の判断を待って止まっているもの
@@ -292,8 +292,14 @@ add() {
     [ -z "$meta_questions" ] || [ "$kind" = ask ] || die "--questions は add ask でだけ使えます"
     # 相手のタスクと段階は、依頼を書く前に確かめる
     if [ -n "$meta_step$meta_task" ]; then
+      # 段階を書き終えるまで、ほかの操作に割り込ませない
+      lock_tasks
       meta_task=$(tasks target "$sid" "$meta_task" "$meta_step") || exit $?
       meta+=("task: $meta_task")
+    elif [ "$sid" != - ] && [ -d "$HQ_STORE/tasks" ]; then
+      # 書かれていなくても、子のタスクが 1 件ならその依頼とする。決まらなくても依頼は足す
+      meta_task=$(tasks guess "$sid") || meta_task=""
+      [ -z "$meta_task" ] || meta+=("task: $meta_task")
     fi
   fi
   case "$kind" in

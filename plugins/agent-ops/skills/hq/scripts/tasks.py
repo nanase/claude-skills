@@ -139,6 +139,9 @@ class Book:
         if task.state != "open":
             label = "完了" if task.state == "done" else "取り消し"
             die(f"{task_id} は{label}にしてあります。やり直すなら、先に ledger.sh set {task_id} open を打ってください")
+        if self.dropped(task_id):
+            up = next(t.id for t in self.above(task_id) if t.state == "drop")
+            die(f"{task_id} の上の {up} は取り消しにしてあります。やり直すなら、先に ledger.sh set {up} open を打ってください")
         return task
 
     def above(self, task_id: str) -> list[Task]:
@@ -289,10 +292,14 @@ def write_plan(book: Book, entries: list[dict]) -> list[str]:
                 "stepped": str(int(time.time())) if entry.get("step") else "",
                 "created": created,
             }
+            # 全部を隠しファイルに書き終えてから、続けて名前を付ける。途中で止まっても、一部だけの一覧を残さない
             path = book.dir / f"{task_id}.md"
-            placed.append(path)
-            write_atomic(path, render({k: v for k, v in fields.items() if v}))
+            hidden = book.dir / f".new.{task_id}"
+            placed += [hidden, path]
+            write_atomic(hidden, render({k: v for k, v in fields.items() if v}))
         write_atomic(counter, f"{last + len(ids)}\n")
+        for task_id in ids:
+            os.replace(book.dir / f".new.{task_id}", book.dir / f"{task_id}.md")
     except BaseException:
         for path in placed:
             path.unlink(missing_ok=True)
@@ -383,7 +390,12 @@ def add_task(book: Book, args: list[str]) -> None:
     if known is None and re.fullmatch(r"T[0-9]+", head):
         die(f"{head} は台帳にありません。ledger.sh list task で確かめてください")
     if known is None and titles:
-        known = next((t for t in book.children("") if t.get("title") == head and t.state != "drop"), None)
+        same = [t for t in book.tasks.values() if t.get("title") == head and not book.dropped(t.id)]
+        # 入れ子の中のまとまりも、見出しで指せる
+        groups = [t for t in same if book.children(t.id)]
+        if len(groups) > 1:
+            die(f"見出しが「{head}」のまとまりが {len(groups)} つあります。T番号で指してください: {' '.join(t.id for t in groups)}")
+        known = groups[0] if groups else next((t for t in same if t in book.children("")), None)
     if known:
         if not titles:
             die(f"{known.id} の下に足すタスクの見出しを渡してください")
@@ -444,6 +456,15 @@ def target(book: Book, sid: str, task_id: str, step: str) -> list[Task]:
     return found
 
 
+def guess(book: Book, sid: str) -> None:
+    """--step も --task も無い依頼の相手。1 件に決まれば番号を出し、決まらなければ知らせるだけにする。"""
+    found = book.of_session(sid)
+    if len(found) == 1:
+        print(found[0].id)
+    elif found:
+        print(f"ledger.sh: {sid} のタスクが {len(found)} 件あるため、どのタスクの依頼かを記録していません。次からは --task で渡してください: {' '.join(t.id for t in found)}", file=sys.stderr)
+
+
 def set_step(book: Book, task_id: str, step: str) -> None:
     task = book.leaf(task_id)
     task.save(step=check_step(task_id, step, book.steps_of(task_id)), stepped=str(int(time.time())))
@@ -486,8 +507,10 @@ def unlinked(sid: str) -> None:
     books = [Book(p.name) for p in (STORE / "tasks").glob("*/")]
     if any(sid in t.sessions for b in books for t in b.tasks.values()):
         return
-    if any(t.state == "open" and not b.children(t.id) and not b.dropped(t.id) for b in books for t in b.tasks.values()):
-        print(f"TASK_NONE={sid}（どのタスクにも結び付いていません。ledger.sh link {sid} <T番号> で結び付けられます）")
+    names = [b.dir.name for b in books if any(t.state == "open" and not b.children(t.id) and not b.dropped(t.id) for t in b.tasks.values())]
+    if names:
+        name = "" if "main" in names else f"-l {names[0]} "
+        print(f"TASK_NONE={sid}（どのタスクにも結び付いていません。ledger.sh {name}link {sid} <T番号> で結び付けられます）")
 
 
 def main() -> None:
@@ -513,6 +536,8 @@ def main() -> None:
         unlink(book, args[0], args[1:])
     elif command == "target":
         print(target(book, *args)[0].id)
+    elif command == "guess":
+        guess(book, args[0])
     elif command == "step":
         set_step(book, *args)
     elif command == "state":

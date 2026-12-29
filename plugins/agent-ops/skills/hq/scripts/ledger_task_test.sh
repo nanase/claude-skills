@@ -76,9 +76,9 @@ refuse "番号の打ち間違い" "" "T99 は台帳にありません" set T99 d
 # 後から足す
 same "見出しでまとまりを指して足す" "- T1 新しいページ 1/6
   - T9 トランジスタ" "$("$ledger" add task 新しいページ トランジスタ)"
-same "番号でも足せる" "- T1 新しいページ 1/7
+same "入れ子の中のまとまりも見出しで指せる" "- T1 新しいページ 1/7
   - T5 図 0/3
-    - T10 表" "$("$ledger" add task T5 表)"
+    - T10 表" "$("$ledger" add task 図 表)"
 same "新しいまとまりを段階つきで作る" "- T11 直し 0/2
   - T12 メニュー
   - T13 色" "$("$ledger" add task 直し メニュー 色 --steps 調査,修正)"
@@ -111,6 +111,10 @@ refuse "結び付いていない子" "" "S3 に結び付いたタスクがあり
 same "どのタスクかを渡せば進む" "PR T9" "$(task T9 step) $(hq_field "$HQ_STORE/ledger/main/merge-5.md" task)"
 "$ledger" add U S7 "打つ" --host -- x --step y > /dev/null
 same "-- より後ろの --step はコマンドのまま残る" "x --step y" "$(hq_field "$HQ_STORE/ledger/main/U2.md" command)"
+"$ledger" add ask S7 "段階を書かない依頼" "${prio[@]}" < /dev/null > /dev/null
+same "子のタスクが 1 件なら、書かなくても依頼に残る。段階は変えない" "T3 画面の承認" "$(hq_field "$HQ_STORE/ledger/main/U3.md" task) $(task T3 step)"
+hint=$("$ledger" add ask S2 "どちらか分からない依頼" "${prio[@]}" 2>&1 < /dev/null)
+[[ "$hint" == *"2 件あるため"*U4* ]] && same "2 件以上なら、依頼は足して --task を促す" "" "$(hq_field "$HQ_STORE/ledger/main/U4.md" task)" || { echo "FAIL --task を促す: $hint"; fail=1; }
 "$ledger" step T12 修正
 "$ledger" step T8 "2 回目の測定"
 same "依頼を挟まずに書ける。段階の無いタスクでは自由な文" "修正 2 回目の測定" "$(task T12 step) $(task T8 step)"
@@ -119,11 +123,16 @@ same "依頼を挟まずに書ける。段階の無いタスクでは自由な�
 "$ledger" set T13 drop
 refuse "まとまりは完了にできない" "" "自動で完了" set T1 done
 refuse "知らない状態" "" "open・done・drop" set T4 wait
+"$ledger" -l gone add task 取りやめ 下 > /dev/null
+gone=$("$ledger" -l gone list task | sed -n 's/^- \(T[0-9]*\) .*/\1/p')
+under=T$((${gone#T} + 1))
+"$ledger" -l gone set "$gone" drop
+refuse "取り消したまとまりの下には結び付けない" "" "上の $gone は取り消し" -l gone next S "$under"
 refuse "取り消したものの段階" "" "取り消しにしてあります" step T13 修正
 same "取り消したものは数えない" "- T11 直し 0/1
   - T12 メニュー S2 修正" "$("$ledger" list task | sed -n '/T11/,$p')"
 same "--all では取り消しも出す" "  - T13 色 取り消し" "$("$ledger" list task --all | grep T13)"
-same "台帳を分けても、番号は重ならない" "- T14 別の台帳" "$("$ledger" -l other add task 別の台帳)"
+same "台帳を分けても、番号は重ならない" "- T16 別の台帳" "$("$ledger" -l other add task 別の台帳)"
 
 # 書く途中で失敗したら、その回の分を残さない
 before=$(snapshot)
@@ -190,8 +199,12 @@ same "最後の担当の PR で完了にする" "TASK_DONE=T4 コンデンサ" "
 "$ledger" link S22 T6; "$ledger" link S23 T7; "$ledger" link S24 T10
 same "開いている PR があれば完了にしない" "TASK_OPEN=T6" "$(FAKE_PRS="MERGED $head\nOPEN $head\n" finish S22 | cut -d' ' -f1)"
 same "マージの後に push したものがあれば完了にしない" "TASK_OPEN=T7" "$(FAKE_PRS="MERGED 0000\n" finish S23 push | cut -d' ' -f1)"
+old=$(git -C "$tmp/repo" -c user.name=t -c user.email=t@example.com commit-tree -m old "$(git -C "$tmp/repo" rev-parse 'main^{tree}')")
+"$ledger" link S25 T7
+same "同じ名前のブランチの前の PR では完了にしない" "TASK_OPEN=T7" "$(FAKE_PRS="MERGED $old\n" finish S25 | cut -d' ' -f1)"
 same "gh が失敗したら完了にしない" "TASK_OPEN=T10" "$(FAKE_GH_FAIL=1 finish S24 | cut -d' ' -f1)"
 same "どのタスクにも結び付いていない子を知らせる" "TASK_NONE=S30（どのタスクにも結び付いていません。ledger.sh link S30 <T番号> で結び付けられます）" "$("$ledger" unlinked S30)"
+same "台帳を分けていれば、その台帳の名前も示す" "ledger.sh -l only link S30" "$(HQ_STORE="$tmp/only" "$ledger" -l only add task 件 > /dev/null; HQ_STORE="$tmp/only" "$ledger" unlinked S30 | grep -o 'ledger.sh -l only link S30')"
 same "結び付いた子では知らせない" "" "$("$ledger" unlinked S24)"
 
 exit "$fail"
