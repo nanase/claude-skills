@@ -118,12 +118,11 @@ branch_merged() {
   grep -q '^MERGED ' <<< "$states" || return 1
   ! grep -q '^OPEN ' <<< "$states" || return 1
   tip=$(git -C "$main_tree" ls-remote --heads origin "$branch" | cut -f1) || return 1
-  if [ -n "$tip" ]; then
-    grep -Fxq "MERGED $tip" <<< "$states"
-    return
-  fi
-  # マージでリモートブランチが消えたとき。同じ名前のブランチの前の PR と取り違えないよう、手元の先端で比べる
+  # リモートブランチが残っていれば、その先端がマージ済みで、手元の先端もそこに入っていること。
+  # マージで消えていれば、マージした PR のどれかに手元の先端が入っていること。
+  # 手元の先端を見るのは、同じ名前のブランチの前の PR と取り違えないためである
   while read -r _ sha; do
+    [ -z "$tip" ] || [ "$sha" = "$tip" ] || continue
     if [ "$sha" = "$head" ] || git -C "$main_tree" merge-base --is-ancestor "$head" "$sha" 2> /dev/null; then return 0; fi
   done < <(grep '^MERGED ' <<< "$states")
   return 1

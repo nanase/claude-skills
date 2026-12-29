@@ -72,7 +72,8 @@ hq_lock() {
     pid=${holder%% *}
     start=${holder#* }
     if [ -n "$holder" ] && [ "$(hq_proc_start "$pid")" != "$start" ]; then
-      rm -rf "$dir"
+      # 調べている間に持ち主が外して終わり、ほかが取り直していることがある。持ち主が同じままのときだけ外す
+      [ "$(cat "$dir/owner" 2>/dev/null)" != "$holder" ] || rm -rf "$dir"
       continue
     fi
     [ "$wait" = --wait ] || return 1

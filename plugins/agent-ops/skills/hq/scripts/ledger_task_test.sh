@@ -164,6 +164,17 @@ wait
 same "同時に足しても 36 件がそろう" "36 36" "$(find "$HQ_STORE/tasks/many" -name 'T*.md' | wc -l | tr -d ' ') $(sed -n 's/^id: //p' "$HQ_STORE"/tasks/many/T*.md | sort -u | wc -l | tr -d ' ')"
 same "ロックを残さない" "" "$(find "$HQ_STORE" -name '.lock.d' -o -name '.tmp.*')"
 
+# 持ち主を調べている間に、ほかがロックを取り直した場合を作る
+retaken=$(
+  # shellcheck source=_store.sh
+  . "$here/_store.sh"
+  lock="$tmp/retaken.lock.d"
+  mkdir "$lock"; echo "1 終わった持ち主" > "$lock/owner"
+  hq_proc_start() { [ "$1" = 1 ] && echo "2 今の持ち主" > "$lock/owner" || echo "今の持ち主"; }
+  hq_lock "$lock" && echo 取れた || cat "$lock/owner"
+)
+same "取り直されたロックは外さない" "2 今の持ち主" "$retaken"
+
 # 入出力の符号化を環境に左右されない
 same "cp932 の環境でも UTF-8 で出す" "- T4 コンデンサ S1" "$(PYTHONIOENCODING=cp932 "$ledger" list task | grep T4 | sed 's/^ *//')"
 
@@ -202,6 +213,22 @@ same "マージの後に push したものがあれば完了にしない" "TASK_
 old=$(git -C "$tmp/repo" -c user.name=t -c user.email=t@example.com commit-tree -m old "$(git -C "$tmp/repo" rev-parse 'main^{tree}')")
 "$ledger" link S25 T7
 same "同じ名前のブランチの前の PR では完了にしない" "TASK_OPEN=T7" "$(FAKE_PRS="MERGED $old\n" finish S25 | cut -d' ' -f1)"
+# 前の PR のブランチがリモートに残っていて、手元の続きは別の名前で push してある
+"$ledger" link S26 T7
+git -C "$tmp/repo" push -q origin main:refs/heads/b-S26
+git -C "$tmp/repo" worktree add -q -b b-S26 "$tmp/S26" main
+git -C "$tmp/S26" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m next
+git -C "$tmp/S26" push -q origin b-S26:other
+handoff S26 "$tmp/S26"
+same "リモートに残る前の PR のブランチでは完了にしない" "TASK_OPEN=T7" "$( (cd "$tmp/repo" && FAKE_PRS="MERGED $head\n" "$here/orca.sh" cleanup S26.md) | grep '^TASK' | cut -d' ' -f1)"
+# ls-remote だけを失敗させる。ブランチが消えたのと取り違えると、手元の先端が合うので完了になってしまう
+"$ledger" link S27 T7
+printf '#!/usr/bin/env bash\ncase " $* " in *" ls-remote "*) exit 128 ;; esac\nexec %q "$@"\n' "$(command -v git)" > "$tmp/bin/git"
+chmod +x "$tmp/bin/git"
+hash -r
+same "リモートを確かめられなければ完了にしない" "TASK_OPEN=T7" "$(FAKE_PRS="MERGED $head\n" finish S27 | cut -d' ' -f1)"
+rm "$tmp/bin/git"
+hash -r
 same "gh が失敗したら完了にしない" "TASK_OPEN=T10" "$(FAKE_GH_FAIL=1 finish S24 | cut -d' ' -f1)"
 same "どのタスクにも結び付いていない子を知らせる" "TASK_NONE=S30（どのタスクにも結び付いていません。ledger.sh link S30 <T番号> で結び付けられます）" "$("$ledger" unlinked S30)"
 same "台帳を分けていれば、その台帳の名前も示す" "ledger.sh -l only link S30" "$(HQ_STORE="$tmp/only" "$ledger" -l only add task 件 > /dev/null; HQ_STORE="$tmp/only" "$ledger" unlinked S30 | grep -o 'ledger.sh -l only link S30')"
