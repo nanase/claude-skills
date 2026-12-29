@@ -27,6 +27,8 @@
 #   orca.sh cleanup <ハンドオフ>
 #       frontmatter の worktree: のパスで、未コミットの変更と未 push のコミットが無いことを確かめてから、
 #       ワークスペース（worktree・ローカルブランチ・子のセッション）を消し、ハンドオフを .done/ へ移す。
+#       子が担当するタスク（ledger.sh の T）は、PR のマージを確かめられたら完了にし、TASK_DONE= を出す。
+#       確かめられなければ開いたまま残し、TASK_OPEN= に理由を出す。
 #       リモートブランチは、開いている PR が無く、今の先端がマージ済みの PR の head と一致するときだけ消す。
 #       消さなかったときは REMOTE_KEPT= で理由を出す（gh が失敗したときも残す）。
 #       変更が残っていれば何も消さずに終了 3 で止まる。
@@ -100,6 +102,32 @@ print(o.get("kind") or "-", o.get("sessionId") or "-", o.get("handle") or "-")')
   fi
 }
 
+# タスクの一覧に知らせる。失敗しても、済んだ起動や片付けは取り消さない
+ledger_note() {
+  [[ "${2:-}" =~ ^S[0-9]+$ ]] || return 0
+  HQ_STORE=$HQ_STORE "$(dirname "$0")/ledger.sh" "$@" || echo "タスクの一覧を書き換えられませんでした: ledger.sh $*" >&2
+}
+
+# 作業ツリーのブランチの PR がマージされて終わっているか。
+# 開いている PR があるとき、マージした PR に入っていないコミットがあるとき、確かめられないときは、済んでいないとみなす。
+branch_merged() {
+  local branch=$1 head=$2 states tip sha
+  [ -n "$branch" ] || return 1
+  states=$(cd "$main_tree" && gh pr list --head "$branch" --state all --limit 200 \
+    --json state,headRefOid --jq '.[] | "\(.state) \(.headRefOid)"' 2> /dev/null) || return 1
+  grep -q '^MERGED ' <<< "$states" || return 1
+  ! grep -q '^OPEN ' <<< "$states" || return 1
+  tip=$(git -C "$main_tree" ls-remote --heads origin "$branch" | cut -f1) || return 1
+  # リモートブランチが残っていれば、その先端がマージ済みで、手元の先端もそこに入っていること。
+  # マージで消えていれば、マージした PR のどれかに手元の先端が入っていること。
+  # 手元の先端を見るのは、同じ名前のブランチの前の PR と取り違えないためである
+  while read -r _ sha; do
+    [ -z "$tip" ] || [ "$sha" = "$tip" ] || continue
+    if [ "$sha" = "$head" ] || git -C "$main_tree" merge-base --is-ancestor "$head" "$sha" 2> /dev/null; then return 0; fi
+  done < <(grep '^MERGED ' <<< "$states")
+  return 1
+}
+
 launch() {
   local file name model=sonnet
   [ $# -ge 2 ] || die "launch <ハンドオフ> <ワークスペース名> [--opus]"
@@ -140,6 +168,7 @@ launch() {
     || die "子の起動に失敗しました。worktree は作成済みです: $path"
   echo "MODEL=$model EFFORT=high"
   record_launch "$file" "$title" "$launched"
+  ledger_note unlinked "$(hq_field "$file" sid)"
 }
 
 relaunch() {
@@ -183,7 +212,7 @@ mark() {
 }
 
 cleanup() {
-  local file path branch
+  local file path branch sid merged=unknown
   [ $# -eq 1 ] || die "cleanup <ハンドオフ>"
   file=$(handoff_path "$1")
   path=$(hq_field "$file" worktree)
@@ -202,6 +231,8 @@ cleanup() {
       [ -z "$unpushed" ] || echo "$unpushed" >&2
       exit 3
     fi
+    # この後でリモートブランチを消すので、先に確かめておく
+    if [ -d "$HQ_STORE/tasks" ] && branch_merged "$branch" "$(git -C "$path" rev-parse HEAD)"; then merged=merged; fi
     # キャッシュの中の読み取り専用のファイルは、rm -rf が Permission denied になる
     local cache_dirs="${HQ_CLEANUP_CACHE_DIRS:-}" d
     for d in $cache_dirs; do
@@ -257,9 +288,11 @@ cleanup() {
   else
     echo "worktree は既にありません: $path" >&2
   fi
+  sid=$(hq_field "$file" sid)
   mkdir -p "$HQ_STORE/.done"
   mv "$file" "$HQ_STORE/.done/"
   echo "DONE=$(basename "$file")"
+  ledger_note end "$sid" "$merged"
 }
 
 cmd=${1:-}; shift || true

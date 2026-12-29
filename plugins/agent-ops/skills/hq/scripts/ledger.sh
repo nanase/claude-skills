@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# ledger.sh — HQ の台帳を扱う。子からの報告（R）と、人へのお願い（👀・🗳️・🙋 U・🔀・🔒・🧹）を 1 件 1 ファイルで持つ。
+# ledger.sh — HQ の台帳を扱う。子からの報告（R）、人へのお願い（👀・🗳️・🙋 U・🔀・🔒・🧹）、タスク（T）を 1 件 1 ファイルで持つ。
 #
 # 使い方:
-#   ledger.sh [-l 台帳名] next R|U|S
+#   ledger.sh [-l 台帳名] next R|U|S [<T番号>...]
 #       通し番号を 1 つ進めて出す（例: S13）。番号は使い回さない
+#       S に T番号を添えると、その子が担当するタスクとして結び付ける
 #   ledger.sh [-l 台帳名] add R <S番号> <見出し>
 #       報告を足す。詳細は標準入力から読む。出力は採番した ID
 #   ledger.sh [-l 台帳名] add U <S番号> <見出し> (-C <ディレクトリ> | --host) -- <コマンド>...
@@ -28,6 +29,8 @@
 #     --reason <理由>                  その優先度にした理由を 1 句で
 #     --url <URL>                      見てほしいページ。http か https だけ
 #     --about <説明>                   何のための依頼で、何を見ればよいか
+#     --step <段階>                    担当するタスクの段階を、この依頼の段階へ進める
+#     --task <T番号>                   どのタスクの依頼か。子のタスクが 1 件なら、省いても記録する
 #   merge と close は、リモートが GitHub なら URL を自分で組む
 #   ledger.sh [-l 台帳名] list R
 #       未解決の報告を「- R3 ⏸ S2 見出し」の形で出す。⏸ は子が人の判断を待って止まっているもの
@@ -37,8 +40,31 @@
 #   ledger.sh [-l 台帳名] set <ID> open|wait|done
 #       wait は ⏸、done は解決。解決したものは list に出ない
 #
-# ID は R3・U3 のほか、merge-103・close-42・cleanup-S9 の形をとる。
-# 保管先は _store.sh を参照。台帳は <保管先>/ledger/<台帳名>/、通し番号は <保管先>/counters/ に置く。
+# タスク（Orca のパネルの「進捗」に出る。中身は tasks.py が扱い、python3 を使う）:
+#   ledger.sh [-l 台帳名] add tasks [--under <T番号>] < <JSON のファイル>
+#       タスクをまとめて足す。1 つでも誤りがあれば、何も足さずに理由を出す。形は次のとおり
+#         [{"title": "新しいページ", "steps": ["デザイン案", "本実装", "PR"], "tasks": [
+#            "抵抗器",
+#            {"title": "コンデンサ", "session": "S12", "step": "本実装"},
+#            {"title": "ダイオード", "done": true}]}]
+#       見出しだけのタスクは文字列で書ける。steps は下のタスクすべてに効く。入れ子は 5 段まで
+#       session は担当する子（保管先にハンドオフのあるもの）、step は今の段階、done は終わったもの
+#   ledger.sh [-l 台帳名] add task <まとまりの見出しか T番号> [<タスク>...] [--steps <段階>,<段階>,...]
+#       後から少しだけ足す。同じ見出しのまとまりがあれば、その下に足す
+#   ledger.sh [-l 台帳名] list task [--all]
+#       開いているタスクを入れ子で出す。--all は完了と取り消しも出す
+#   ledger.sh [-l 台帳名] step <T番号> <段階>
+#       依頼を挟まずに段階が変わったときに書く
+#   ledger.sh [-l 台帳名] set <T番号> open|done|drop
+#       drop は取り消し。PR のある子のタスクは、orca.sh cleanup が done にする
+#   ledger.sh [-l 台帳名] link|unlink <S番号> <T番号>...
+#       すでに番号のある子とタスクを結び付ける・外す
+#   ledger.sh end <S番号> merged|unknown、ledger.sh unlinked <S番号>
+#       orca.sh が片付けと起動のときに呼ぶ。手で打たない
+#
+# ID は R3・U3・T3 のほか、merge-103・close-42・cleanup-S9 の形をとる。
+# 保管先は _store.sh を参照。台帳は <保管先>/ledger/<台帳名>/、タスクは <保管先>/tasks/<台帳名>/、
+# 通し番号は <保管先>/counters/ に置く。
 # 通し番号のファイルは最後に使った番号を 1 行で持つ。
 set -euo pipefail
 
@@ -68,6 +94,21 @@ next_id() {
   echo "$n" > "$file"
   hq_unlock "$HQ_STORE/counters/.lock.d"
   printf '%s%s\n' "$kind" "$n"
+}
+
+# タスクの読み書き。続けて打たれても番号や中身がぶつからないよう、1 つずつ通す。
+tasks_locked=""
+lock_tasks() {
+  [ -z "$tasks_locked" ] || return 0
+  mkdir -p "$HQ_STORE/tasks"
+  hq_lock "$HQ_STORE/tasks/.lock.d" --wait
+  tasks_locked=1
+  trap 'hq_unlock "$HQ_STORE/tasks/.lock.d"' EXIT
+}
+tasks() {
+  command -v python3 > /dev/null || die "タスクを扱うには python3 が要ります"
+  lock_tasks
+  HQ_STORE=$HQ_STORE python3 "$hq_script_dir/tasks.py" "$hq_ledger_name" "$@"
 }
 
 check_sid() { [[ "$1" =~ ^S[0-9]+$ ]] || [ "$1" = "-" ] || die "S番号は S12 の形で渡してください（現在: $1）"; }
@@ -126,20 +167,22 @@ check_length() {
 
 # 優先度・理由・URL・説明の引数を読み、台帳へ書く行を meta に、残りの引数を rest に入れる。
 # -- より後ろは人が打つコマンドなので読まない。
-meta=() rest=() meta_url="" meta_questions=""
+meta=() rest=() meta_url="" meta_questions="" meta_step="" meta_task=""
 parse_meta() {
   local priority="" reason="" about=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --) rest+=("$@"); break ;;
       --questions) meta_questions=1; shift; continue ;;
-      --priority|--reason|--url|--about)
+      --priority|--reason|--url|--about|--step|--task)
         [ -n "${2:-}" ] && [ "$2" != "--" ] || die "$1 には値を渡してください"
         case "$1" in
           --priority) priority=$2 ;;
           --reason) reason=$2 ;;
           --url) meta_url=$2 ;;
           --about) about=$2 ;;
+          --step) meta_step=$2 ;;
+          --task) meta_task=$2 ;;
         esac
         shift 2
         ;;
@@ -233,6 +276,10 @@ read_questions() {
 
 add() {
   local kind=${1:-} sid=${2:-}
+  case "$kind" in
+    task) shift; tasks add-task "$@"; return ;;
+    tasks) shift; tasks add-tasks "$@"; return ;;
+  esac
   [ -n "$kind" ] && [ -n "$sid" ] || die "add には種類と S番号を渡してください"
   check_sid "$sid"
   shift 2
@@ -243,6 +290,17 @@ add() {
     parse_meta "$@"
     set -- ${rest[@]+"${rest[@]}"}
     [ -z "$meta_questions" ] || [ "$kind" = ask ] || die "--questions は add ask でだけ使えます"
+    # 相手のタスクと段階は、依頼を書く前に確かめる
+    if [ -n "$meta_step$meta_task" ]; then
+      # 段階を書き終えるまで、ほかの操作に割り込ませない
+      lock_tasks
+      meta_task=$(tasks target "$sid" "$meta_task" "$meta_step") || exit $?
+      meta+=("task: $meta_task")
+    elif [ "$sid" != - ] && [ -d "$HQ_STORE/tasks" ]; then
+      # 書かれていなくても、子のタスクが 1 件ならその依頼とする。決まらなくても依頼は足す
+      meta_task=$(tasks guess "$sid") || meta_task=""
+      [ -z "$meta_task" ] || meta+=("task: $meta_task")
+    fi
   fi
   case "$kind" in
     R)
@@ -328,8 +386,24 @@ add() {
       [ -n "$pid" ] || die "$name は登録簿に生きたセッションとして見つかりません。既に閉じている可能性があります"
       write_item "cleanup-$sid" cleanup "$sid" "$sid のセッションを閉じる" "target: $name" "pid: $pid" "procstart: $start" < /dev/null
       ;;
-    *) die "種類は R・ask・U・merge・close・cleanup のどれかです（現在: $kind）" ;;
+    *) die "種類は R・ask・U・merge・close・cleanup・task・tasks のどれかです（現在: $kind）" ;;
   esac
+  [ -z "$meta_step" ] || tasks step "$meta_task" "$meta_step"
+}
+
+# 番号を進める。S に T番号が添えられたら、確かめてから番号を取り、結び付ける。
+next() {
+  local kind=${1:-} id
+  shift || true
+  if [ $# -eq 0 ]; then
+    next_id "$kind"
+    return
+  fi
+  [ "$kind" = S ] || die "T番号を添えられるのは next S だけです"
+  tasks check-link "$@"
+  id=$(next_id S)
+  tasks link "$id" "$@"
+  echo "$id"
 }
 
 # 未解決の項目を、ID の番号順で 1 行 1 ファイルのパスとして出す。
@@ -412,24 +486,39 @@ list() {
         printf -- '- 🧹 %s\n' "$(hq_field "$f" title)"
       done < <(open_items cleanup-)
       ;;
-    *) die "list には R か ask を渡してください" ;;
+    task) shift; tasks list "$@" ;;
+    *) die "list には R・ask・task のどれかを渡してください" ;;
   esac
 }
 
 cmd=${1:-}
-[ -n "$cmd" ] || die "サブコマンドを渡してください（next・add・list・show・set）"
+[ -n "$cmd" ] || die "サブコマンドを渡してください（next・add・list・show・set・step・link・unlink）"
 shift
 case "$cmd" in
-  next) next_id "${1:-}" ;;
+  next) next "$@" ;;
   add) add "$@" ;;
   list) list "$@" ;;
+  step)
+    [ $# -eq 2 ] || die "step には T番号と段階を渡してください"
+    tasks step "$@"
+    ;;
+  link | unlink)
+    [[ "${1:-}" =~ ^S[0-9]+$ ]] || die "S番号は S12 の形で渡してください（現在: ${1:-}）"
+    tasks "$cmd" "$@"
+    ;;
+  end | unlinked)
+    # タスクを使っていない保管先では何もしない
+    [ ! -d "$HQ_STORE/tasks" ] || tasks "$cmd" "$@"
+    ;;
   show)
+    if [[ "${1:-}" =~ ^T[0-9]+$ ]]; then tasks show "$1"; exit; fi
     [ -f "$ledger/${1:-}.md" ] || die "${1:-} は台帳にありません"
     cat "$ledger/$1.md"
     ;;
   set)
+    if [[ "${1:-}" =~ ^T[0-9]+$ ]]; then tasks state "$1" "${2:-}"; exit; fi
     [[ "${2:-}" =~ ^(open|wait|done)$ ]] || die "状態は open・wait・done のどれかです"
     set_state "${1:-}" "$2"
     ;;
-  *) die "サブコマンドは next・add・list・show・set のどれかです（現在: $cmd）" ;;
+  *) die "サブコマンドは next・add・list・show・set・step・link・unlink のどれかです（現在: $cmd）" ;;
 esac
