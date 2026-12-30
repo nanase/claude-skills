@@ -42,7 +42,7 @@
       "source": {
         "source": "github",
         "repo": "nanaism/yomiyasu",
-        "sha": "fbd4e420fb71a6ba90f475898cf611ccb6a08cb2"
+        "sha": "c39bffbcac7461f8d93c4f7c0c379d691ad947bc"
       },
       "description": "AI が書いた日本語を、意味と条件を保って推敲する（外部: nanaism/yomiyasu、MIT）"
     },
